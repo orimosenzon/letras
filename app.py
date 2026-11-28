@@ -285,5 +285,16 @@ def debug_credits():
     return jsonify({"input": title, "song_title": song_title, "artist": artist, "result": result})
 
 
+@app.route("/api/debug/meta")
+def debug_meta():
+    """Which of the YouTube metadata sources work from this server."""
+    import re
+    video_id = request.args.get("v", "").strip()
+    if not re.fullmatch(r"[\w-]{11}", video_id):
+        return jsonify({"error": "bad video id"}), 400
+    from ytmeta import diagnose
+    return jsonify(diagnose(video_id))
+
+
 if __name__ == "__main__":
     app.run(debug=True, port=5001, threaded=True)

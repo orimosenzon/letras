@@ -116,6 +116,79 @@ def _meta_from_watch_page(video_id):
     }
 
 
+def _find_key(obj, key):
+    """First value stored under `key` anywhere inside nested dicts and lists."""
+    stack = [obj]
+    while stack:
+        o = stack.pop()
+        if isinstance(o, dict):
+            if key in o:
+                return o[key]
+            stack.extend(o.values())
+        elif isinstance(o, list):
+            stack.extend(o)
+    return None
+
+
+def _runs_text(node):
+    if not isinstance(node, dict):
+        return ""
+    return node.get("simpleText") or "".join(r.get("text", "") for r in node.get("runs", []))
+
+
+def _meta_from_next(video_id):
+    """Keyless: the endpoint behind the box under the player. It carries the description
+    and, unlike the player response, is not held back from server IPs."""
+    body = {"context": {"client": {"clientName": "WEB", "clientVersion": "2.20250101.00.00",
+                                   "hl": "en", "gl": "US"}},
+            "videoId": video_id}
+    req = urllib.request.Request(
+        "https://www.youtube.com/youtubei/v1/next?prettyPrint=false",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": _BROWSER_UA},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read(8_000_000))
+    primary = _find_key(data, "videoPrimaryInfoRenderer")
+    title = _runs_text((primary or {}).get("title"))
+    if not title:
+        return None
+    desc = _find_key(data, "attributedDescription") or {}
+    owner = _find_key(data, "videoOwnerRenderer") or {}
+    return {
+        "title": title,
+        "channel": _runs_text(owner.get("title")),
+        "description": desc.get("content") or "",
+        "duration": None,
+    }
+
+
+_META_SOURCES = (("api", _meta_from_api), ("watch page", _meta_from_watch_page),
+                 ("next", _meta_from_next))
+
+
+def diagnose(video_id):
+    """What each metadata source returns for a video, for checking a deployment."""
+    out = {"api_key_set": bool(os.environ.get("YOUTUBE_API_KEY"))}
+    for name, fn in _META_SOURCES:
+        t0 = time.time()
+        try:
+            meta = fn(video_id)
+            out[name] = ({"title": meta["title"], "channel": meta["channel"],
+                          "description_chars": len(meta["description"]),
+                          "duration": meta["duration"]} if meta else None)
+        except Exception as e:
+            out[name] = {"error": str(e)[:300]}
+        out[name + "_secs"] = round(time.time() - t0, 2)
+    t0 = time.time()
+    info = fetch_youtube_info(f"https://www.youtube.com/watch?v={video_id}")
+    out["yt_dlp"] = ({"description_chars": len(info["description"]),
+                      "captions": len(info["captions"] or []),
+                      "captions_auto": info["captions_auto"]} if info else None)
+    out["yt_dlp_secs"] = round(time.time() - t0, 2)
+    return out
+
+
 def video_meta(video_id):
     """{title, channel, description, duration} for a video, or None. Cached for an hour."""
     if not video_id:
@@ -123,19 +196,28 @@ def video_meta(video_id):
     hit = _cached_meta(video_id)
     if hit is not None:
         return hit
-    for name, fn in (("api", _meta_from_api), ("watch page", _meta_from_watch_page)):
+    best = None
+    for name, fn in _META_SOURCES:
         t0 = time.time()
         try:
             meta = fn(video_id)
         except Exception as e:
             log.warning(f"video meta via {name} FAILED {time.time()-t0:.1f}s [{video_id}]: {e}")
             continue
-        if meta:
-            log.info(f"video meta via {name} {time.time()-t0:.1f}s [{video_id}] "
-                     f"{len(meta['description'])} chars of description")
-            remember_meta(video_id, meta)
-            return meta
-    return None
+        if not meta:
+            continue
+        log.info(f"video meta via {name} {time.time()-t0:.1f}s [{video_id}] "
+                 f"{len(meta['description'])} chars of description")
+        if best is None:
+            best = meta
+        else:  # an earlier source knew the video but not its description
+            best = {**best, "description": meta["description"],
+                    "channel": best["channel"] or meta["channel"]}
+        if best["description"]:
+            break
+    if best:
+        remember_meta(video_id, best)
+    return best
 
 
 # ── Lyrics inside a description ───────────────────────────────────────────────
