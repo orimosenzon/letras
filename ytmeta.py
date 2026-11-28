@@ -108,6 +108,8 @@ def _meta_from_watch_page(video_id):
     if title is None:
         return None
     secs = field("lengthSeconds")
+    if not (secs and secs.isdigit()) or ('"videoId":"%s"' % video_id) not in page:
+        return None  # a held-back page: the block is there but describes nothing
     return {
         "title": title,
         "channel": field("author") or "",
