@@ -10,7 +10,7 @@ import json
 import time
 import urllib.request
 import urllib.parse
-from flask import Flask, render_template, jsonify, request, send_file
+from flask import Flask, render_template, jsonify, request, send_file, send_from_directory
 
 # Local-dev convenience: a gitignored .env next to app.py (KEY=VALUE lines) feeds the
 # environment before transcriber reads it. Real env vars win; Railway sets them directly.
@@ -53,18 +53,28 @@ def _find_song_by_yt_id(yt_id):
     return None
 
 
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+
+
+@app.route("/assets/<path:filename>")
+def assets(filename):
+    """Icons and images. Kept apart from static/, which is the (uncommitted) lyrics cache."""
+    return send_from_directory(ASSETS_DIR, filename, max_age=86400)
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return send_from_directory(ASSETS_DIR, "favicon-32.png", max_age=86400, mimetype="image/png")
+
+
 @app.route("/song/<video_id>")
 def song_page(video_id):
     og = {"video_id": video_id, "url": request.url}
     data = _find_song_by_yt_id(video_id)
-    if data:
-        og["title"] = data.get("title", "Letras")
-        og["description"] = "Letras by Ori Mosenzon"
-        og["image"] = f"https://img.youtube.com/vi/{video_id}/maxresdefault.jpg"
-    else:
-        og["title"] = "Letras"
-        og["description"] = "Letras by Ori Mosenzon"
-        og["image"] = f"https://img.youtube.com/vi/{video_id}/maxresdefault.jpg"
+    og["title"] = (data or {}).get("title") or "Letras"
+    og["description"] = "Letras by Ori Mosenzon"
+    # hqdefault exists for every video; maxresdefault is missing for many and breaks link previews
+    og["image"] = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
     return render_template("index.html", og=og)
 
 
@@ -142,7 +152,7 @@ def api_lrc_check():
     if not title:
         return jsonify({"status": "none"})
     try:
-        return jsonify({"status": _check_lrclib(title, duration)})
+        return jsonify({"status": _check_lrclib(title, duration, request.args.get("v", "").strip() or None)})
     except Exception:
         return jsonify({"status": "none"})
 

@@ -35,11 +35,25 @@ A web app that turns any YouTube song into a synced lyrics experience:
   Of the 6 misses, 2 were our own title parsing (fixed same day), 1 a cover with a different
   artist, 3 true coverage gaps (new pop / one Poliker song). Decision: no new lyrics source yet
 
+- **Lyrics from the video description (28/11/2026, `ytmeta.py`):** order is now LRClib synced →
+  description lyrics aligned to caption timing (`description_synced`) → hand-made subtitles →
+  description plain → auto captions → plain databases. Description comes from the Data API
+  (search already returns it for free), else the watch page, else yt-dlp. An LRClib hit is
+  dropped when the description has headed lyrics that are a different text, or when nothing
+  matches the artist and the duration is off by >10s (same-name songs by someone else).
+  40-song Hebrew sample after the change: 90% synced (was 82%)
+- UI (28/11/2026): one header shared by search/results, real browser history
+  (`/?q=`, `/song/<id>`, `route()` + `pushNav`), video starts before lyrics arrive,
+  click a line to seek, auto-scroll pauses while the reader scrolls, recently played in
+  localStorage, icons in `assets/` (served at `/assets/`, apart from the `static/` cache)
+
 ## File Structure
 ```
 letras/
   app.py              # Flask server
-  transcriber.py      # yt-dlp + LRClib + MusicBrainz + MyMemory logic
+  transcriber.py      # search + LRClib + MusicBrainz + translation; the lyrics pipeline
+  ytmeta.py           # video description/captions: fetch, extract lyrics, align to caption timing
+  assets/             # favicon + footer avatar, served at /assets/
   templates/
     index.html        # Player UI (search → results → player screens)
   static/             # Transcript/lyrics/translation cache (JSON per song)

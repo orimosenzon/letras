@@ -15,7 +15,7 @@ Paste any YouTube link → get real-time synchronized lyrics with word-level hig
 
 No Whisper, no heavy ML — just smart use of existing data sources.
 
-**Keyboard, while a song plays:** `Space` play/pause · `↑ ↓ ← →` previous/next line · `f` fullscreen (video and lyrics together) · `m` mute · `Esc` leave Zen mode.
+**Keyboard, while a song plays:** `Space` play/pause · `↑ ↓ ← →` previous/next line · `f` fullscreen (video and lyrics together) · `z` Zen mode · `m` mute. Click any line to jump the song there. `/` focuses the search box.
 
 ---
 
@@ -24,20 +24,29 @@ No Whisper, no heavy ML — just smart use of existing data sources.
 The app tries sources in order, falling back gracefully:
 
 ```
-YouTube auto-captions (word-level timestamps)
-    ↓  not available?
 LRClib.net (community-synced lyrics database)
-    ↓  not found?
-"No lyrics available" — honest about it
+    ↓  not found, or it is a different song with the same name?
+The video's own description (uploaders often paste the lyrics there)
+  + the video's caption track for timing → the uploader's words, in sync
+    ↓  no lyrics in the description?
+YouTube captions alone (word-level timestamps)
+    ↓  no captions?
+Plain text: LRClib → Genius → lyrics.ovh
+    ↓  nothing?
+"No lyrics found" — honest about it
 ```
 
-YouTube's auto-generated captions include per-word timestamps, which enables **word-level highlighting** — the same effect professional karaoke apps pay for.
+Self-published songs are in no lyrics database, but their lyrics are usually right
+under the video. `ytmeta.py` pulls them out of the description (a "Lyrics:" heading, or
+a long run of verse-shaped lines) and lines them up with the auto-caption timing, which
+gives accurate words *and* word-level highlighting.
 
 ---
 
 ## Search that doesn't waste your time
 
-The search endpoint doesn't just return YouTube results — it filters them in parallel against LRClib before responding. If a song isn't in the database, it won't appear in results. No dead ends.
+Results appear as soon as YouTube answers; each card then gets a badge — synced lyrics,
+lyrics, or unknown — as the lyrics check for it comes back.
 
 ---
 
@@ -47,10 +56,10 @@ The search endpoint doesn't just return YouTube results — it filters them in p
 |---|---|
 | Backend | Python + Flask |
 | YouTube search | YouTube Data API v3 (with `YOUTUBE_API_KEY`), yt-dlp as fallback |
-| YouTube captions | yt-dlp |
+| Video description + captions | YouTube Data API v3 / watch page, yt-dlp |
 | Synced lyrics fallback | LRClib API |
 | Song credits | MusicBrainz API |
-| Translation | MyMemory API (free) |
+| Translation | Google Translate (free endpoint; the browser takes over when the server is rate-limited) |
 | Frontend player | YouTube IFrame API + vanilla JS |
 | Deployment | Docker + Gunicorn |
 
