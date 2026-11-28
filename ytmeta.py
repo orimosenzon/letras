@@ -585,6 +585,39 @@ def _resentence(segments):
     return out
 
 
+def probe_clients(video_id, clients):
+    """Try yt-dlp with each YouTube player client and say what came back (deployment check)."""
+    import yt_dlp
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    out = {"yt_dlp_version": yt_dlp.version.__version__}
+    for client in clients:
+        opts = {"quiet": True, "no_warnings": True, "skip_download": True,
+                "js_runtimes": {"node": {}}, "socket_timeout": 15,
+                "ignore_no_formats_error": True}
+        if client != "default":
+            opts["extractor_args"] = {"youtube": {"player_client": [client]}}
+        t0 = time.time()
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+                track, is_auto = _pick_caption_track(info)
+                res = {"description_chars": len(info.get("description") or ""),
+                       "subtitles": list((info.get("subtitles") or {}).keys())[:5],
+                       "auto_langs": len(info.get("automatic_captions") or {}),
+                       "track": bool(track), "auto": is_auto}
+                if track:
+                    try:
+                        with ydl.urlopen(track) as resp:
+                            res["cues"] = len(parse_vtt(resp.read().decode("utf-8", "replace")))
+                    except Exception as e:
+                        res["track_error"] = str(e)[:200]
+        except Exception as e:
+            res = {"error": str(e)[:300]}
+        res["secs"] = round(time.time() - t0, 2)
+        out[client] = res
+    return out
+
+
 def fetch_youtube_info(url):
     """One yt-dlp call → {title, channel, description, duration, captions, captions_auto}.
 
@@ -596,6 +629,8 @@ def fetch_youtube_info(url):
         "quiet": True, "no_warnings": True, "skip_download": True,
         "js_runtimes": {"node": {}},
         "socket_timeout": 15,
+        # only the captions are wanted; a server IP is often refused the media formats alone
+        "ignore_no_formats_error": True,
     }
     t0 = time.time()
     try:

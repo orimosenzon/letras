@@ -292,7 +292,10 @@ def debug_meta():
     video_id = request.args.get("v", "").strip()
     if not re.fullmatch(r"[\w-]{11}", video_id):
         return jsonify({"error": "bad video id"}), 400
-    from ytmeta import diagnose
+    from ytmeta import diagnose, probe_clients
+    clients = [c for c in request.args.get("clients", "").split(",") if re.fullmatch(r"[a-z_]{2,30}", c)][:8]
+    if clients:
+        return jsonify(probe_clients(video_id, clients))
     return jsonify(diagnose(video_id))
 
 
