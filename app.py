@@ -217,6 +217,28 @@ def translate_save():
     return jsonify({"ok": True})
 
 
+@app.route("/api/anchors", methods=["POST"])
+def anchors_save():
+    """Remember the lines a listener tapped to time lyrics that came without timing."""
+    song_id = request.json.get("song_id", "").strip()
+    anchors = request.json.get("anchors")
+    data, cache_path = _load_song(song_id) if song_id.isalnum() else (None, None)
+    if data is None:
+        return jsonify({"error": "song not found"}), 404
+    n = len(data.get("segments") or [])
+    ok = (isinstance(anchors, list) and len(anchors) <= n and not data.get("synced")
+          and all(isinstance(a, list) and len(a) == 2 and isinstance(a[0], int)
+                  and not isinstance(a[1], bool) and isinstance(a[1], (int, float))
+                  and 0 <= a[0] < n and 0 <= a[1] < 36000 for a in anchors)
+          and all(x[0] < y[0] and x[1] < y[1] for x, y in zip(anchors, anchors[1:])))
+    if not ok:
+        return jsonify({"error": "bad anchors"}), 400
+    data["anchors"] = anchors
+    with open(cache_path, "w") as f:
+        json.dump(data, f, ensure_ascii=False)
+    return jsonify({"ok": True})
+
+
 @app.route("/api/export/docx/<song_id>")
 def export_docx(song_id):
     """Download the lyrics as a Word document, with the translation when a language is given."""

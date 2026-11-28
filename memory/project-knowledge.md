@@ -93,3 +93,9 @@ letras/
 - [x] Localized credit labels (12 languages)
 - [x] Line-by-line translation via MyMemory API (free, cached per language in JSON)
 - [x] Renamed from "karaoke" to "Letras"
+
+## פרודקשן מול מקומי (28/11/2026)
+- ברוילוויי יוטיוב לא מחזיר כתוביות בשום לקוח של yt-dlp (נבדק ב-`/api/debug/meta?v=<id>&clients=default,android_vr,...`), ואין שם `YOUTUBE_API_KEY`. התיאור מגיע רק מ-`_meta_from_next` (youtubei/v1/next).
+- לכן מילים מהתיאור מגיעות בפרודקשן בלי תזמון. הפתרון: תזמון משוער בדפדפן (`applyEstimate` ב-index.html, לפי מספר מילים בשורה) ולחיצה על שורה מקבעת אותה לזמן הנוכחי (`anchorLine`, נשמר ב-localStorage וב-`/api/anchors`).
+- דיוק שנמדד מול תזמון אמיתי בשלושה שירים: בלי לחיצות סטייה חציונית 5–13 שניות, עם ארבע לחיצות 1–2 שניות.
+- לבדיקה מקומית של מצב פרודקשן: להריץ עם `transcriber.ytmeta.fetch_youtube_info = lambda u: None`.
