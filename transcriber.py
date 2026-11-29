@@ -117,44 +117,62 @@ def _search_youtube_api(query: str):
     return entries
 
 
-def _search_youtube_ytdlp(query: str):
-    """yt-dlp's ytsearch → [{id, title, duration}], or None on failure.
+def _search_youtube_ytdlp(query: str, offset: int = 0, count: int = 12):
+    """yt-dlp's ytsearch → [{id, title, duration}] for results offset+1..offset+count,
+    or None on failure. Fewer than `count` entries means YouTube has no more.
 
     Keyless, but scrapes YouTube and is the part of the stack most likely to
-    break in production (bot detection, 429s, extractor churn).
+    break in production (bot detection, 429s, extractor churn). A deeper page
+    walks every page before it, so it gets slower with depth (~5s at 120).
     """
     ydl_opts = {
         "quiet": True,
         "extract_flat": True,
         "no_warnings": True,
         "js_runtimes": {"node": {}},
+        "playlist_items": f"{offset + 1}-{offset + count}",
     }
     t0 = time.time()
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(f"ytsearch10:{query}", download=False)
+            info = ydl.extract_info(f"ytsearch{offset + count}:{query}", download=False)
     except Exception as e:
         log.error(f"youtube search FAILED {time.time()-t0:.1f}s [{query!r}]: {e}")
         return None
-    log.info(f"youtube search {time.time()-t0:.1f}s [{query!r}] "
+    log.info(f"youtube search {time.time()-t0:.1f}s [{query!r}] +{offset} "
              f"{len(info.get('entries') or [])} entries")
     return [{"id": e["id"], "title": e.get("title", "Unknown"), "duration": e.get("duration")}
             for e in (info.get("entries") or []) if e and e.get("id")]
 
 
-def search_songs(query: str) -> list:
-    """Search YouTube and return candidate songs immediately.
+SEARCH_PAGE = 12        # results per page
+SEARCH_LIMIT = 120      # deeper pages take too long to be worth offering
 
-    The Data API is used when YOUTUBE_API_KEY is set, with yt-dlp as the
-    fallback for any failure (quota, network); without a key it's yt-dlp only.
+
+def search_songs(query: str, offset=None) -> dict:
+    """Search YouTube → {"results": [...], "next": offset for the following page or None,
+    "capped": True when the list stops at SEARCH_LIMIT rather than at YouTube's last result}.
+
+    The first page (offset None) comes from the Data API when YOUTUBE_API_KEY is set, with
+    yt-dlp as the fallback for any failure (quota, network). Further pages always come from
+    yt-dlp: each API page would cost 100 quota units, and scrolling would burn the day's
+    10,000 in minutes. The two rank slightly differently, so after an API first page the
+    yt-dlp pages start from the top and the browser drops the songs it already shows.
 
     Lyrics availability is NOT checked here (LRClib takes ~3s per query) —
     the frontend fetches /api/lrc_check per result and fills badges in as
     they resolve, so the results screen appears right after the YouTube search.
     """
-    entries = _search_youtube_api(query) if YOUTUBE_API_KEY else None
+    entries, next_offset = None, 0
+    if offset is None:
+        entries = _search_youtube_api(query) if YOUTUBE_API_KEY else None
+        offset = 0
     if entries is None:
-        entries = _search_youtube_ytdlp(query) or []
+        entries = _search_youtube_ytdlp(query, offset, SEARCH_PAGE) or []
+        next_offset = offset + SEARCH_PAGE if len(entries) >= SEARCH_PAGE else None
+    capped = next_offset is not None and next_offset >= SEARCH_LIMIT
+    if capped:
+        next_offset = None
 
     candidates = []
     for entry in entries:
@@ -171,7 +189,7 @@ def search_songs(query: str) -> list:
 
     # Songs (checkable) first, long videos last
     candidates.sort(key=lambda c: c["lrc_status"] == "none")
-    return candidates[:8]
+    return {"results": candidates, "next": next_offset, "capped": capped}
 
 
 def _check_lrclib(title: str, duration=None, video_id=None) -> str:

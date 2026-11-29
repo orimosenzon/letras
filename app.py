@@ -139,9 +139,11 @@ def api_suggest():
 def api_search():
     q = request.args.get("q", "").strip()
     if not q:
-        return jsonify({"results": []})
-    results = search_songs(q)
-    return jsonify({"results": results})
+        return jsonify({"results": [], "next": None})
+    offset = request.args.get("offset", type=int)
+    if offset is not None and not 0 <= offset <= 500:
+        return jsonify({"results": [], "next": None})
+    return jsonify(search_songs(q, offset))
 
 
 

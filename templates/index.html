@@ -370,6 +370,16 @@
       border-radius: 10px;
     }
     @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -150% 0; } }
+    #results-end { min-height: 1px; }
+    #results-end.show {
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+      margin: 40px auto 14px; max-width: 900px;
+      color: #c5d0cf; font-size: 1rem; font-weight: 600; letter-spacing: 0.03em; text-align: center;
+    }
+    #results-end.show.end::before, #results-end.show.end::after,
+    #results-end.show.capped::before, #results-end.show.capped::after {
+      content: ""; flex: 1; min-width: 24px; height: 1px; background: #ffffff33;
+    }
     .song-card.is-skeleton { pointer-events: none; border-color: transparent; }
     .song-card.is-skeleton .thumb { aspect-ratio: 16/9; border-radius: 0; }
     .song-card.is-skeleton .l1 { height: 13px; margin: 14px 13px 8px; }
@@ -906,6 +916,7 @@
   <div id="screen-results" class="screen hidden">
     <div id="results-head"></div>
     <div id="results-grid"></div>
+    <div id="results-end" role="status"></div>
   </div>
 
   <!-- Player screen -->
@@ -1673,9 +1684,9 @@
       // The results screen appears at once, with placeholder cards where the songs will land
       showResults();
       const grid = document.getElementById('results-grid');
-      grid.innerHTML = Array(8).fill(
-        '<div class="song-card is-skeleton"><div class="thumb skeleton"></div><div class="l1 skeleton"></div><div class="l2 skeleton"></div></div>'
-      ).join('');
+      grid.innerHTML = Array(8).fill(SKELETON_CARD).join('');
+      nextOffset = null; loadingMore = false;
+      setResultsEnd('');
       document.getElementById('results-head').textContent = '';
       setProgress('indeterminate');
       const slow = setTimeout(() => { if (gen === _queryGen) setStatus('Still searching — the server may be waking up…'); }, 6000);
@@ -1692,6 +1703,9 @@
           setStatus('');
           renderResults(data.results);
           document.getElementById('results-head').textContent = `Results for “${q}” — pick a version`;
+          nextOffset = data.next ?? null;
+          if (nextOffset === null) setResultsEnd(data.capped ? 'capped' : 'end');
+          else setTimeout(maybeLoadMore, 0);   // a tall screen may already show the bottom
         }
       } catch (e) {
         if (gen !== _queryGen) return;
@@ -1702,6 +1716,64 @@
         if (gen === _queryGen) setProgress('hide');
       }
     }
+
+    // ── More results as the list is scrolled ─────────────────────────────────
+    const SKELETON_CARD = '<div class="song-card is-skeleton"><div class="thumb skeleton"></div><div class="l1 skeleton"></div><div class="l2 skeleton"></div></div>';
+    let nextOffset = null;      // where the next page starts; null = nothing more to fetch
+    let loadingMore = false;
+
+    function setResultsEnd(state) {
+      const el = document.getElementById('results-end');
+      el.className = state ? 'show ' + state : '';
+      if (state === 'error') {
+        el.innerHTML = '<span>Couldn\u2019t load more results</span><button class="ghost-btn">Try again</button>';
+        el.querySelector('button').onclick = () => { setResultsEnd(''); loadMoreResults(); };
+      } else {
+        el.innerHTML = '<span></span>';
+        el.firstChild.textContent =
+          state === 'end' ? 'No more results' :
+          state === 'capped' ? `No more results \u2014 these are the top ${lastResults.length}. Try a more specific search.` : '';
+      }
+    }
+
+    function maybeLoadMore() {
+      if (currentScreen !== 'results' || nextOffset === null || loadingMore) return;
+      const sentinel = document.getElementById('results-end');
+      if (sentinel.classList.contains('error')) return;
+      if (sentinel.getBoundingClientRect().top < window.innerHeight + 200) loadMoreResults();
+    }
+
+    async function loadMoreResults() {
+      if (nextOffset === null || loadingMore) return;
+      loadingMore = true;
+      const gen = _queryGen, q = lastQuery;
+      const grid = document.getElementById('results-grid');
+      grid.insertAdjacentHTML('beforeend', Array(4).fill(SKELETON_CARD).join(''));
+      const dropSkeletons = () => grid.querySelectorAll('.is-skeleton').forEach(el => el.remove());
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&offset=${nextOffset}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (gen !== _queryGen) return;
+        dropSkeletons();
+        const seen = new Set(lastResults.map(r => r.url));
+        const fresh = (data.results || []).filter(r => !seen.has(r.url));
+        if (fresh.length) renderResults(fresh, true);
+        nextOffset = data.next ?? null;
+        if (nextOffset === null) setResultsEnd(data.capped ? 'capped' : 'end');
+      } catch (e) {
+        if (gen !== _queryGen) return;
+        dropSkeletons();
+        setResultsEnd('error');
+      } finally {
+        if (gen === _queryGen) {
+          loadingMore = false;
+          setTimeout(maybeLoadMore, 0);   // a page of repeats adds nothing: fetch the next one
+        }
+      }
+    }
+    window.addEventListener('scroll', maybeLoadMore, { passive: true });
+    window.addEventListener('resize', maybeLoadMore);
 
     const BADGES = {
       synced:  { cls: 'badge-synced',  label: '♪ Synced lyrics' },
@@ -1720,11 +1792,12 @@
       el.textContent = badge.label;
     }
 
-    function renderResults(results) {
-      lastResults = results;    // kept so a blocked video can fall back to another upload
+    function renderResults(results, append = false) {
+      // lastResults is also what a blocked video falls back on for another upload
+      lastResults = append ? lastResults.concat(results) : results;
       const grid = document.getElementById('results-grid');
-      grid.innerHTML = '';
-      const gen = ++_searchGen;
+      if (!append) grid.innerHTML = '';
+      const gen = append ? _searchGen : ++_searchGen;
       const pendingChecks = [];
       results.forEach(r => {
         const status = r.lrc_status || (r.has_lrc ? 'synced' : 'none');
