@@ -241,6 +241,69 @@ def anchors_save():
     return jsonify({"ok": True})
 
 
+# ── Tin whistle tabs ─────────────────────────────────────────────────────────
+# Tabs live in tabs/<video id>.json and are committed with the code, so a deployment that
+# cannot listen to the audio itself (no model, or YouTube refusing the server) still serves
+# every song that was worked out somewhere else.
+TABS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tabs")
+_tab_jobs = {}
+_tab_lock = __import__("threading").Lock()
+
+
+def _can_extract_tabs():
+    import importlib.util
+    import shutil
+    return bool(os.environ.get("LETRAS_TABS", "1") != "0" and shutil.which("ffmpeg")
+                and importlib.util.find_spec("onnxruntime") and importlib.util.find_spec("numpy"))
+
+
+def _tabs_job(video_id):
+    import whistle
+    job = _tab_jobs[video_id]
+    try:
+        with _tab_lock:   # one song at a time: the model is heavy
+            job["stage"] = "listening"
+            tabs = whistle.tabs_from_url(f"https://www.youtube.com/watch?v={video_id}")
+        if len(tabs["notes"]) < 8:
+            raise RuntimeError("no melody found in this recording")
+        os.makedirs(TABS_DIR, exist_ok=True)
+        tmp = os.path.join(TABS_DIR, f".{video_id}.tmp")
+        with open(tmp, "w") as f:
+            json.dump(tabs, f, separators=(",", ":"))
+        os.replace(tmp, os.path.join(TABS_DIR, f"{video_id}.json"))
+        job["stage"] = "done"
+    except Exception as e:
+        job["stage"] = "error"
+        job["error"] = str(e)[:300]
+
+
+@app.route("/api/tabs/<video_id>", methods=["GET", "POST"])
+def api_tabs(video_id):
+    """GET: the tabs, or where they stand. POST: start working them out from the audio."""
+    import re
+    import threading
+    if not re.fullmatch(r"[\w-]{11}", video_id):
+        return jsonify({"status": "error", "error": "bad video id"}), 400
+    path = os.path.join(TABS_DIR, f"{video_id}.json")
+    if os.path.exists(path):
+        with open(path) as f:
+            return jsonify({"status": "ready", "tabs": json.load(f)})
+    job = _tab_jobs.get(video_id)
+    if job and job["stage"] not in ("done", "error"):
+        return jsonify({"status": "working", "elapsed": round(time.time() - job["started_at"])})
+    if request.method == "POST":
+        if not _can_extract_tabs():
+            return jsonify({"status": "unavailable"})
+        if sum(j["stage"] not in ("done", "error") for j in _tab_jobs.values()) >= 4:
+            return jsonify({"status": "error", "error": "busy with other songs, try again in a minute"})
+        _tab_jobs[video_id] = {"stage": "queued", "started_at": time.time()}
+        threading.Thread(target=_tabs_job, args=(video_id,), daemon=True).start()
+        return jsonify({"status": "working", "elapsed": 0})
+    if job and job["stage"] == "error":
+        return jsonify({"status": "error", "error": job["error"], "can_extract": _can_extract_tabs()})
+    return jsonify({"status": "missing", "can_extract": _can_extract_tabs()})
+
+
 @app.route("/api/export/docx/<song_id>")
 def export_docx(song_id):
     """Download the lyrics as a Word document, with the translation when a language is given."""

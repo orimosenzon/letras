@@ -856,6 +856,52 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     }
+
+    /* ── Tin whistle tabs ── */
+    #tabs-btn.on { border-color: var(--accent-strong); color: var(--accent-soft); }
+    #tabs-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 6px 14px; margin-top: 10px; font-size: 0.8rem; color: var(--muted); line-height: 1.5;
+    }
+    #tabs-bar.hidden { display: none; }
+    #tabs-status button { margin-inline-start: 8px; color: var(--accent-soft); text-decoration: underline; font-size: inherit; }
+    #tabs-key { display: flex; align-items: center; gap: 6px; }
+    #tabs-key.off { display: none; }
+    #tabs-key button {
+      width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line);
+      color: var(--muted); background: #0b0e0f66; line-height: 1;
+    }
+    #tabs-key button:hover { color: #fff; border-color: #46605d; }
+    #tabs-shift { cursor: pointer; font-variant-numeric: tabular-nums; }
+    .tab-row {
+      display: flex; flex-wrap: wrap; gap: 8px 3px; margin: 8px 0 6px;
+      font-size: 10px; font-weight: 500; line-height: 1; text-shadow: none;
+    }
+    .tab-row.loose { padding: 6px 16px; margin: 0 0 10px; }
+    #tabs-block { margin-bottom: 18px; }
+    #screen-player.zen .tab-row { justify-content: center; }
+    .tab {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      width: 21px; padding: 5px 0 3px; border-radius: 7px; cursor: pointer;
+      color: #8a9a98; transition: color 0.08s, background 0.08s, transform 0.08s;
+    }
+    .tab.sep { margin-inline-start: 14px; }
+    .tab:hover { color: #d5dedd; background: #ffffff10; }
+    .tab i {
+      width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box;
+      border: 1.5px solid currentColor;
+    }
+    .tab i:nth-child(4) { margin-top: 4px; }
+    .tab i.f { background: currentColor; }
+    .tab i.h { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+    .tab b { height: 9px; font-weight: 700; font-size: 11px; }
+    .tab em { font-style: normal; font-size: 10.5px; letter-spacing: -0.02em; direction: ltr; }
+        .tab.out em { color: #d98a6a; }
+    .segment.active .tab { color: #a9bab8; }
+    .tab.on, .segment.active .tab.on {
+      color: #fff; background: var(--accent-strong); transform: scale(1.18);
+      box-shadow: 0 0 16px #14b8a688;
+    }
   </style>
 </head>
 <body data-screen="search">
@@ -954,6 +1000,7 @@
             </div>
           </div>
         </div>
+        <button id="tabs-btn" class="ghost-btn" onclick="toggleTabs()" title="Tin whistle tabs — fingerings that light up with the melody (T)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> <span class="lbl">Tabs</span></button>
         <button id="zen-btn" class="ghost-btn" onclick="toggleZen()" title="Zen mode — lyrics only (Z)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> <span class="lbl">Zen</span></button>
       </div>
     </div>
@@ -981,8 +1028,16 @@
           </div>
           <div id="lyrics-source"></div>
         </div>
+        <div id="tabs-bar" class="hidden">
+          <div id="tabs-status" role="status"></div>
+          <div id="tabs-key" class="off" title="Shift the tabs a semitone down or up. Tap the label to go back to the suggested key. Saved per song.">
+            <button onclick="shiftTabs(-1)" aria-label="Tabs a semitone lower">−</button>
+            <span id="tabs-shift" onclick="shiftTabs(null)"></span>
+            <button onclick="shiftTabs(1)" aria-label="Tabs a semitone higher">+</button>
+          </div>
+        </div>
         <div id="key-hints">
-          <kbd>Space</kbd> play / pause &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> previous / next line &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>Z</kbd> zen &nbsp; <kbd>M</kbd> mute
+          <kbd>Space</kbd> play / pause &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> previous / next line &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>Z</kbd> zen &nbsp; <kbd>T</kbd> whistle tabs &nbsp; <kbd>M</kbd> mute
         </div>
       </div>
       <div id="lyrics"></div>
@@ -1283,6 +1338,7 @@
       syncOffset = Math.round((syncOffset + delta) * 10) / 10;
       document.getElementById('offset-display').textContent = (syncOffset >= 0 ? '+' : '') + syncOffset.toFixed(1) + 's';
       if (currentVideoId) localStorage.setItem('letras_offset_' + currentVideoId, syncOffset);
+      renderTabs();   // the notes belong to different lines now
     }
 
     function loadOffset(videoId) {
@@ -1568,6 +1624,7 @@
       closeWikiModal();
       closeShareMenu();
       currentVideoId = null;
+      resetTabs();
       document.getElementById('translation-bar').style.display = 'none';
       document.getElementById('screen-player').classList.remove('zen');
       document.removeEventListener('keydown', onZenKeydown);
@@ -1879,6 +1936,7 @@
       // The music starts right away; the lyrics catch up when they arrive
       currentVideoId = videoId;
       loadOffset(videoId);
+      resetTabs();
       if (videoId) {
         loadYTVideo(videoId);
         const bg = document.getElementById('ambient-bg');
@@ -1947,6 +2005,7 @@
         document.getElementById('lyrics-source').textContent = segments.length ? (SOURCE_NOTES[data.source] || '') : '';
         document.getElementById('offset-controls').classList.toggle('off', !isSynced && !isEstimated);
         applyEstimate();
+        renderTabs();
 
         currentSongId = data.id;
         currentTranslations = {};
@@ -2622,6 +2681,10 @@
         e.preventDefault();
         toggleZen();
       }
+      if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        toggleTabs();
+      }
     });
 
     function toggleFullscreen() {
@@ -2652,6 +2715,228 @@
       userScrollUntil = 0;
       const next = Math.max(0, Math.min(segments.length - 1, idx + delta));
       ytPlayer.seekTo(Math.max(0, segments[next].start - syncOffset), true);
+    }
+
+
+    // ── Tin whistle tabs ──────────────────────────────────────────────────────
+    // The server hands over the melody as notes [start, duration, midi]. Fingerings are
+    // worked out here, so shifting the key is instant. Notes sit under the lyric line they
+    // are sung on; with no timed lyrics they form their own block of phrases.
+    var tabsOn = localStorage.getItem('letras_tabs') === '1';
+    var tabsData = null;        // {notes, fit, ...} for the current video
+    var tabsShift = 0;          // semitones added to the melody before fingering it
+    var tabsPoll = null;
+    var tabEls = [];
+    var tabNow = -1;
+    var tabRaf = 0;
+    var tabClock = { t: 0, at: 0 };
+    const WHISTLE_LOW = 74;     // D5: a D whistle with every hole covered
+    const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+    // Holes from the mouthpiece down: 1 covered, 0 open, h half covered.
+    const FINGERINGS = {
+      0: '111111', 1: '11111h', 2: '111110', 3: '1111h0', 4: '111100', 5: '111000',
+      6: '11h000', 7: '110000', 8: '1h0000', 9: '100000', 10: '011000', 11: '000000',
+    };
+
+    function resetTabs() {
+      clearInterval(tabsPoll); tabsPoll = null;
+      cancelAnimationFrame(tabRaf); tabRaf = 0;
+      tabsData = null; tabEls = []; tabNow = -1;
+      document.querySelectorAll('.tab-row, #tabs-block').forEach(el => el.remove());
+      document.getElementById('tabs-btn').classList.toggle('on', tabsOn);
+      document.getElementById('tabs-bar').classList.toggle('hidden', !tabsOn || !currentVideoId);
+      document.getElementById('tabs-key').classList.add('off');
+      document.getElementById('tabs-status').textContent = '';
+      if (tabsOn && currentVideoId) loadTabs();
+    }
+
+    function toggleTabs() {
+      tabsOn = !tabsOn;
+      localStorage.setItem('letras_tabs', tabsOn ? '1' : '0');
+      resetTabs();
+    }
+
+    function tabsStatus(text, retry) {
+      const el = document.getElementById('tabs-status');
+      el.textContent = text;
+      if (retry) {
+        const b = document.createElement('button');
+        b.textContent = 'Try again';
+        b.onclick = () => loadTabs(true);
+        el.appendChild(b);
+      }
+    }
+
+    async function loadTabs(start = false) {
+      const videoId = currentVideoId;
+      clearInterval(tabsPoll); tabsPoll = null;
+      let r;
+      try {
+        r = await (await fetch('/api/tabs/' + videoId, { method: start ? 'POST' : 'GET' })).json();
+      } catch (e) {
+        r = { status: 'error', error: 'the server did not answer', can_extract: true };
+      }
+      if (videoId !== currentVideoId || !tabsOn) return;
+      if (r.status === 'ready') {
+        tabsData = r.tabs;
+        const saved = localStorage.getItem('letras_tabshift_' + videoId);
+        tabsShift = saved !== null ? parseInt(saved, 10) : tabsData.fit.shift;
+        renderTabs();
+        return;
+      }
+      if (r.status === 'missing' && r.can_extract && !start) return loadTabs(true);
+      if (r.status === 'working') {
+        const secs = r.elapsed || 0;
+        tabsStatus('Listening to the melody to work out the whistle tabs… ' +
+          Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' (takes about a minute)');
+        tabsPoll = setInterval(() => loadTabs(), 2500);
+        return;
+      }
+      if (r.status === 'error') tabsStatus('Couldn’t work out the tabs: ' + r.error + '.', r.can_extract !== false);
+      else tabsStatus('No whistle tabs for this song yet.');
+    }
+
+    function tabElement(note, i, sep) {
+      // A note beyond the whistle's two octaves is played an octave nearer, as whistlers do;
+      // its name turns orange so the jump is no surprise.
+      let rel = note[2] + tabsShift - WHISTLE_LOW;
+      const folded = rel < 0 || rel > 23;
+      while (rel < 0) rel += 12;
+      while (rel > 23) rel -= 12;
+      const el = document.createElement('span');
+      el.className = 'tab' + (folded ? ' out' : '') + (sep ? ' sep' : '');
+      const holes = rel === 12 ? '011111' : FINGERINGS[rel % 12];
+      for (const h of holes) {
+        const dot = document.createElement('i');
+        if (h !== '0') dot.className = h === '1' ? 'f' : 'h';
+        el.appendChild(dot);
+      }
+      const plus = document.createElement('b');
+      plus.textContent = rel >= 12 ? '+' : '';
+      el.appendChild(plus);
+      const name = document.createElement('em');
+      name.textContent = NOTE_NAMES[((note[2] + tabsShift) % 12 + 12) % 12];
+      el.appendChild(name);
+      el.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!ytPlayer || typeof ytPlayer.seekTo !== 'function') return;
+        ytPlayer.seekTo(note[0], true);
+        if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
+      });
+      tabEls[i] = el;
+      return el;
+    }
+
+    function renderTabs() {
+      document.querySelectorAll('.tab-row, #tabs-block').forEach(el => el.remove());
+      tabEls = []; tabNow = -1;
+      if (!tabsOn || !tabsData) return;
+      const notes = tabsData.notes;
+      const lyrics = document.getElementById('lyrics');
+      const inline = isSynced && segments.length > 0 && !!document.getElementById('seg-0');
+      const rows = new Map();     // key → row element
+      let block = null, phrase = 0;
+      const looseRow = key => {
+        if (!block) {
+          block = document.createElement('div');
+          block.id = 'tabs-block';
+          lyrics.insertBefore(block, lyrics.firstChild);
+        }
+        const row = document.createElement('div');
+        row.className = 'tab-row loose';
+        row.dir = 'ltr';
+        block.appendChild(row);
+        rows.set(key, row);
+        return row;
+      };
+      let seg = -1;
+      notes.forEach((note, i) => {
+        const gap = i ? note[0] - (notes[i - 1][0] + notes[i - 1][1]) : 0;
+        let key;
+        if (inline) {
+          // a note belongs to the line being sung when it starts (lyric time = song time + offset)
+          const lt = note[0] + syncOffset + 0.2;
+          while (seg + 1 < segments.length && segments[seg + 1].start <= lt) seg++;
+          key = seg;
+        } else {
+          if (gap > 1.2) phrase++;
+          key = 'p' + phrase;
+        }
+        let row = rows.get(key);
+        const fresh = !row;
+        if (!row) {
+          if (inline && key >= 0) {
+            row = document.createElement('div');
+            row.className = 'tab-row';
+            document.getElementById('seg-' + key).appendChild(row);
+            rows.set(key, row);
+          } else {
+            row = looseRow(key);
+          }
+        }
+        row.appendChild(tabElement(note, i, !fresh && gap > 0.7));
+      });
+
+      const shift = ((tabsShift % 12) + 12) % 12;
+      const fit = tabsData.fit;
+      let msg = 'Whistle tabs, worked out by ear from the recording — expect a wrong note here and there. Orange notes were moved an octave to fit. ';
+      msg += shift === 0
+        ? 'In the song’s own key: play along on a D whistle.'
+        : 'Moved to sit well on a D whistle; to play along with the recording you need a ' +
+          NOTE_NAMES[((2 - shift) % 12 + 12) % 12] + ' whistle.';
+      tabsStatus(msg);
+      document.getElementById('tabs-key').classList.remove('off');
+      const d = tabsShift - fit.shift;
+      document.getElementById('tabs-shift').textContent = d === 0 ? 'Key: suggested' : 'Key: ' + (d > 0 ? '+' : '') + d;
+      if (!tabRaf) tabRaf = requestAnimationFrame(tickTabs);
+    }
+
+    function shiftTabs(delta) {
+      if (!tabsData) return;
+      tabsShift = delta === null ? tabsData.fit.shift : tabsShift + delta;
+      if (currentVideoId) {
+        if (tabsShift === tabsData.fit.shift) localStorage.removeItem('letras_tabshift_' + currentVideoId);
+        else localStorage.setItem('letras_tabshift_' + currentVideoId, tabsShift);
+      }
+      renderTabs();
+    }
+
+    // The player reports its time only a few times a second; notes can be shorter than that,
+    // so the clock runs on between reports while the song is playing.
+    function tickTabs() {
+      tabRaf = 0;
+      if (!tabsOn || !tabsData) return;
+      tabRaf = requestAnimationFrame(tickTabs);
+      if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+      const raw = ytPlayer.getCurrentTime();
+      const now = performance.now();
+      if (raw !== tabClock.t) { tabClock.t = raw; tabClock.at = now; }
+      let t = raw;
+      if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) {
+        const rate = ytPlayer.getPlaybackRate ? ytPlayer.getPlaybackRate() : 1;
+        t += Math.min(0.5, (now - tabClock.at) / 1000) * rate;
+      }
+      const notes = tabsData.notes;
+      let lo = 0, hi = notes.length - 1, idx = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (notes[mid][0] <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
+      }
+      // a note stays lit a moment after it ends, so short ones are still seen
+      if (idx >= 0 && t > notes[idx][0] + Math.max(notes[idx][1], 0.18) + 0.12) idx = -1;
+      if (idx === tabNow) return;
+      if (tabNow >= 0 && tabEls[tabNow]) tabEls[tabNow].classList.remove('on');
+      if (idx >= 0 && tabEls[idx]) {
+        const el = tabEls[idx];
+        el.classList.add('on');
+        // with no timed lyrics to follow, the tabs do the scrolling themselves
+        const loose = el.parentNode.classList.contains('loose');
+        if (loose && !isEstimated && Date.now() > userScrollUntil &&
+            (tabNow < 0 || !tabEls[tabNow] || tabEls[tabNow].parentNode !== el.parentNode)) {
+          el.parentNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+      tabNow = idx;
     }
 
     // Clicking the video moves keyboard focus into the YouTube iframe, and from that moment
