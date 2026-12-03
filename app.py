@@ -294,7 +294,10 @@ def _listen_job(kind, video_id):
         job["stage"] = "done"
     except Exception as e:
         job["stage"] = "error"
-        job["error"] = str(e)[:300]
+        text = str(e)
+        # YouTube turns away servers in data centres; trying again from here will not help
+        job["blocked"] = "not a bot" in text or "Sign in to confirm" in text
+        job["error"] = "YouTube would not let this server hear the song" if job["blocked"] else text[:300]
 
 
 def _listen_api(kind, video_id):
@@ -320,7 +323,8 @@ def _listen_api(kind, video_id):
         threading.Thread(target=_listen_job, args=(kind, video_id), daemon=True).start()
         return jsonify({"status": "working", "elapsed": 0})
     if job and job["stage"] == "error":
-        return jsonify({"status": "error", "error": job["error"], "can_extract": can})
+        return jsonify({"status": "error", "error": job["error"],
+                        "can_extract": can and not job.get("blocked")})
     return jsonify({"status": "missing", "can_extract": can})
 
 
