@@ -45,7 +45,7 @@ def load_audio(path):
 def download_audio(url, folder):
     """Fetch a video's audio track with yt-dlp; returns the file path."""
     import yt_dlp
-    opts = {"format": "bestaudio[abr<=140]/bestaudio/best", "quiet": True, "no_warnings": True,
+    opts = {"format": "bestaudio[abr<=140]/bestaudio/best", "quiet": True, "no_warnings": True, "noprogress": True,
             "outtmpl": os.path.join(folder, "audio.%(ext)s"), "noplaylist": True}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)

@@ -279,18 +279,25 @@ LISTENERS = {
 }
 
 
-def _listen_job(kind, video_id):
+def listen_and_save(kind, video_id):
+    """Work a song out from its audio and save it under chords/ or tabs/; returns the path."""
     spec = LISTENERS[kind]
-    job = spec["jobs"][video_id]
+    result = spec["work"](video_id)
+    os.makedirs(spec["dir"], exist_ok=True)
+    path = os.path.join(spec["dir"], f"{video_id}.json")
+    tmp = os.path.join(spec["dir"], f".{video_id}.tmp")
+    with open(tmp, "w") as f:
+        json.dump(result, f, separators=(",", ":"))
+    os.replace(tmp, path)
+    return path
+
+
+def _listen_job(kind, video_id):
+    job = LISTENERS[kind]["jobs"][video_id]
     try:
         with _listen_lock:
             job["stage"] = "listening"
-            result = spec["work"](video_id)
-        os.makedirs(spec["dir"], exist_ok=True)
-        tmp = os.path.join(spec["dir"], f".{video_id}.tmp")
-        with open(tmp, "w") as f:
-            json.dump(result, f, separators=(",", ":"))
-        os.replace(tmp, os.path.join(spec["dir"], f"{video_id}.json"))
+            listen_and_save(kind, video_id)
         job["stage"] = "done"
     except Exception as e:
         job["stage"] = "error"
@@ -298,6 +305,32 @@ def _listen_job(kind, video_id):
         # YouTube turns away servers in data centres; trying again from here will not help
         job["blocked"] = "not a bot" in text or "Sign in to confirm" in text
         job["error"] = "YouTube would not let this server hear the song" if job["blocked"] else text[:300]
+        if job["blocked"]:
+            _ask_helper(kind, video_id)
+
+
+# When YouTube turns the server away, the song waits here for a helper machine that YouTube
+# does let in (tools/listen_worker.py on Ori's computer). It works the song out, commits the
+# result to chords/ or tabs/ and pushes, and the redeploy serves it. The list lives in memory,
+# so a redeploy empties it; a page still waiting asks again on its next poll.
+_wanted = {kind: {} for kind in ("tabs", "chords")}     # kind -> {video id: asked at}
+_WANTED_MAX = 60
+
+
+def _ask_helper(kind, video_id):
+    """Put a song on the helper's list; False when the list is full."""
+    wanted = _wanted[kind]
+    if video_id not in wanted:
+        if len(wanted) >= _WANTED_MAX:
+            return False
+        wanted[video_id] = time.time()
+    return True
+
+
+@app.route("/api/listen/wanted")
+def api_listen_wanted():
+    """The songs waiting for a helper machine to work them out, oldest first."""
+    return jsonify({kind: sorted(w, key=w.get) for kind, w in _wanted.items()})
 
 
 def _listen_api(kind, video_id):
@@ -309,23 +342,29 @@ def _listen_api(kind, video_id):
         return jsonify({"status": "error", "error": "bad video id"}), 400
     path = os.path.join(spec["dir"], f"{video_id}.json")
     if os.path.exists(path):
+        _wanted[kind].pop(video_id, None)
         with open(path) as f:
             return jsonify({"status": "ready", kind: json.load(f)})
+    if video_id in _wanted[kind]:
+        return jsonify({"status": "queued",
+                        "waiting": round(time.time() - _wanted[kind][video_id])})
     job = jobs.get(video_id)
     if job and job["stage"] not in ("done", "error"):
         return jsonify({"status": "working", "elapsed": round(time.time() - job["started_at"])})
     if request.method == "POST":
-        if not can:
-            return jsonify({"status": "unavailable"})
+        if not can:     # this deployment cannot listen at all; the helper machine can
+            if _ask_helper(kind, video_id):
+                return jsonify({"status": "queued", "waiting": 0})
+            return jsonify({"status": "error", "error": "too many songs are waiting, try again later",
+                            "can_extract": False})
         if sum(j["stage"] not in ("done", "error") for j in jobs.values()) >= 4:
             return jsonify({"status": "error", "error": "busy with other songs, try again in a minute"})
         jobs[video_id] = {"stage": "queued", "started_at": time.time()}
         threading.Thread(target=_listen_job, args=(kind, video_id), daemon=True).start()
         return jsonify({"status": "working", "elapsed": 0})
     if job and job["stage"] == "error":
-        return jsonify({"status": "error", "error": job["error"],
-                        "can_extract": can and not job.get("blocked")})
-    return jsonify({"status": "missing", "can_extract": can})
+        return jsonify({"status": "error", "error": job["error"], "can_extract": can})
+    return jsonify({"status": "missing", "can_extract": True})
 
 
 @app.route("/api/tabs/<video_id>", methods=["GET", "POST"])

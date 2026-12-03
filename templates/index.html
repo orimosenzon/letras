@@ -2840,6 +2840,15 @@
       resetChords();
     }
 
+    // YouTube does not let the server download songs, so another machine works them out and
+    // the result reaches the site with the next deploy.
+    function queuedText(what, waiting) {
+      const mins = Math.floor((waiting || 0) / 60);
+      return 'This song is waiting in line for its ' + what + '. They usually appear within ' +
+        'about 15 minutes, and this page will show them by itself' +
+        (mins ? ' (waiting ' + mins + ' min).' : '.');
+    }
+
     function chordsStatus(text, retry) {
       const el = document.getElementById('chords-status');
       el.textContent = text;
@@ -2872,6 +2881,11 @@
       if (r.status === 'working') {
         chordsStatus('Listening to the recording to work out the chords… (takes about half a minute)');
         chordsPoll = setInterval(() => loadChords(), 2500);
+        return;
+      }
+      if (r.status === 'queued') {
+        chordsStatus(queuedText('chords', r.waiting));
+        chordsPoll = setInterval(() => loadChords(), 20000);
         return;
       }
       if (r.status === 'error') chordsStatus('Couldn’t work out the chords: ' + r.error + '.', r.can_extract !== false);
@@ -3176,6 +3190,11 @@
         tabsStatus('Listening to the melody to work out the whistle tabs… ' +
           Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' (takes about a minute)');
         tabsPoll = setInterval(() => loadTabs(), 2500);
+        return;
+      }
+      if (r.status === 'queued') {
+        tabsStatus(queuedText('whistle tabs', r.waiting));
+        tabsPoll = setInterval(() => loadTabs(), 20000);
         return;
       }
       if (r.status === 'error') tabsStatus('Couldn’t work out the tabs: ' + r.error + '.', r.can_extract !== false);

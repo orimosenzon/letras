@@ -7,3 +7,6 @@ __pycache__/
 .env
 letras.log*
 tools/gap_results.json
+tools/.worker_failed.json
+tools/.worker.lock
+tools/listen_worker.log
