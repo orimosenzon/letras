@@ -3,3 +3,4 @@ gunicorn
 yt-dlp
 lyricsgenius
 python-docx
+numpy

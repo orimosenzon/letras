@@ -857,6 +857,54 @@
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     }
 
+    /* ── Guitar chords ── */
+    #chords-btn.on { border-color: var(--accent-strong); color: var(--accent-soft); }
+    #chords-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 6px 14px; margin-top: 10px; font-size: 0.8rem; color: var(--muted); line-height: 1.5;
+    }
+    #chords-bar.hidden, #chords-strip.hidden { display: none; }
+    #chords-status button { margin-inline-start: 8px; color: var(--accent-soft); text-decoration: underline; font-size: inherit; }
+    #chords-capo { display: flex; align-items: center; gap: 6px; }
+    #chords-capo.off { display: none; }
+    #chords-capo button {
+      width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line);
+      color: var(--muted); background: #0b0e0f66; line-height: 1;
+    }
+    #chords-capo button:hover { color: #fff; border-color: #46605d; }
+    #chords-capo-label { cursor: pointer; font-variant-numeric: tabular-nums; min-width: 5.5em; text-align: center; }
+    #chords-strip {
+      display: flex; gap: 6px; margin-top: 8px; padding: 2px 0 6px; overflow-x: auto;
+      direction: ltr; scrollbar-width: thin; scrollbar-color: #2e393a transparent;
+    }
+    .shape {
+      flex: none; width: 58px; padding: 4px 0 2px; border-radius: 9px; text-align: center;
+      color: #8a9a98; border: 1px solid transparent; transition: color 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .shape b { display: block; font-size: 0.86rem; font-weight: 700; line-height: 1.3; }
+    .shape svg { display: block; margin: 0 auto; }
+    .shape.next { color: #c3cfce; border-color: #2e393a; }
+    .shape.on { color: #fff; background: #14b8a626; border-color: var(--accent-strong); }
+    .chord-row {
+      display: flex; align-items: baseline; max-width: 100%;
+      font-size: 0.62em; font-weight: 700; line-height: 1.25; text-shadow: none;
+    }
+    .chord-row.loose { flex-wrap: wrap; gap: 4px 14px; padding: 4px 16px; margin: 2px 0; font-size: 0.88rem; }
+    .chord-row.loose::before { content: '♪'; opacity: 0.45; font-weight: 400; }
+    #chords-block { margin-bottom: 18px; }
+    #chords-block .chord-row.loose { margin-bottom: 8px; }
+    #screen-player.zen .chord-row { margin-inline: auto; }
+    #screen-player.zen .chord-row.loose { justify-content: center; }
+    .chord {
+      min-width: max-content; padding-inline-end: 0.55em; cursor: pointer;
+      color: #d9a55c; direction: ltr; unicode-bidi: isolate; text-align: start;
+      transition: color 0.1s, text-shadow 0.1s;
+    }
+    .chord.held { opacity: 0.5; }
+    .chord:hover { color: #ffd596; }
+    #lyrics.synced .segment.past .chord { color: #8f7650; }
+    .chord.on, #lyrics.synced .segment.past .chord.on { color: #ffe0a8; opacity: 1; text-shadow: 0 0 14px #f5b95ccc; }
+
     /* ── Tin whistle tabs ── */
     #tabs-btn.on { border-color: var(--accent-strong); color: var(--accent-soft); }
     #tabs-bar {
@@ -1002,6 +1050,7 @@
             </div>
           </div>
         </div>
+        <button id="chords-btn" class="ghost-btn" onclick="toggleChords()" title="Guitar chords — above the lyrics, with the shapes to play them (C)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4v16M12 4v16M19 4v16M5 4h14M5 9.3h14M5 14.6h14M5 20h14"/><circle cx="12" cy="6.6" r="1.7" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="17.3" r="1.7" fill="currentColor" stroke="none"/></svg> <span class="lbl">Chords</span></button>
         <button id="tabs-btn" class="ghost-btn" onclick="toggleTabs()" title="Tin whistle tabs — fingerings that light up with the melody (T)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> <span class="lbl">Tabs</span></button>
         <button id="zen-btn" class="ghost-btn" onclick="toggleZen()" title="Zen mode — lyrics only (Z)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> <span class="lbl">Zen</span></button>
       </div>
@@ -1030,6 +1079,15 @@
           </div>
           <div id="lyrics-source"></div>
         </div>
+        <div id="chords-bar" class="hidden">
+          <div id="chords-status" role="status"></div>
+          <div id="chords-capo" class="off" title="Move the capo: the chords stay in tune with the recording, the shapes change. Tap the label to go back to the suggested fret. Saved per song.">
+            <button onclick="moveCapo(-1)" aria-label="Capo one fret lower">−</button>
+            <span id="chords-capo-label" onclick="moveCapo(null)"></span>
+            <button onclick="moveCapo(1)" aria-label="Capo one fret higher">+</button>
+          </div>
+        </div>
+        <div id="chords-strip" class="hidden"></div>
         <div id="tabs-bar" class="hidden">
           <div id="tabs-status" role="status"></div>
           <div id="tabs-key" class="off" title="Shift the tabs a semitone down or up. Tap the label to go back to the suggested key. Saved per song.">
@@ -1040,7 +1098,7 @@
           </div>
         </div>
         <div id="key-hints">
-          <kbd>Space</kbd> play / pause &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> previous / next line &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>Z</kbd> zen &nbsp; <kbd>T</kbd> whistle tabs &nbsp; <kbd>M</kbd> mute
+          <kbd>Space</kbd> play / pause &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> previous / next line &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>Z</kbd> zen &nbsp; <kbd>C</kbd> guitar chords &nbsp; <kbd>T</kbd> whistle tabs &nbsp; <kbd>M</kbd> mute
         </div>
       </div>
       <div id="lyrics"></div>
@@ -1342,6 +1400,7 @@
       document.getElementById('offset-display').textContent = (syncOffset >= 0 ? '+' : '') + syncOffset.toFixed(1) + 's';
       if (currentVideoId) localStorage.setItem('letras_offset_' + currentVideoId, syncOffset);
       renderTabs();   // the notes belong to different lines now
+      renderChords();
     }
 
     function loadOffset(videoId) {
@@ -1628,6 +1687,7 @@
       closeShareMenu();
       currentVideoId = null;
       resetTabs();
+      resetChords();
       document.getElementById('translation-bar').style.display = 'none';
       document.getElementById('screen-player').classList.remove('zen');
       document.removeEventListener('keydown', onZenKeydown);
@@ -1940,6 +2000,7 @@
       currentVideoId = videoId;
       loadOffset(videoId);
       resetTabs();
+      resetChords();
       if (videoId) {
         loadYTVideo(videoId);
         const bg = document.getElementById('ambient-bg');
@@ -2009,6 +2070,7 @@
         document.getElementById('offset-controls').classList.toggle('off', !isSynced && !isEstimated);
         applyEstimate();
         renderTabs();
+        renderChords();
 
         currentSongId = data.id;
         currentTranslations = {};
@@ -2409,6 +2471,7 @@
     function toggleZen() {
       const player = document.getElementById('screen-player');
       player.classList.toggle('zen');
+      renderChords();   // the words changed size, and the chord rows are cut to their width
       if (player.classList.contains('zen')) {
         document.addEventListener('keydown', onZenKeydown);
       } else {
@@ -2684,6 +2747,10 @@
         e.preventDefault();
         toggleZen();
       }
+      if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        toggleChords();
+      }
       if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         toggleTabs();
@@ -2720,6 +2787,321 @@
       ytPlayer.seekTo(Math.max(0, segments[next].start - syncOffset), true);
     }
 
+
+    // ── Guitar chords ─────────────────────────────────────────────────────────
+    // The server hands over the chords as [start, duration, root, quality]. Names and shapes
+    // are worked out here, so moving the capo is instant. A chord sits above the lyric line
+    // it is played under, spaced by its timing; chords between lines get a row of their own.
+    var chordsOn = localStorage.getItem('letras_chords') === '1';
+    var chordsData = null;      // {chords, fit, ...} for the current video
+    var chordsCapo = 0;
+    var chordsPoll = null;
+    var chordsTimer = null;
+    var chordEls = [];          // chord index → its labels in the lyrics
+    var chordNow = -2;
+    const CHORD_QUALITIES = ['', 'm', '7', 'm7'];
+    const MAJOR_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const MINOR_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+    // Frets from the low E string to the high one; x = not played.
+    const SHAPES = {
+      'C': 'x32010', 'C#': 'x46664', 'D': 'xx0232', 'Eb': 'x68886', 'E': '022100', 'F': '133211',
+      'F#': '244322', 'G': '320003', 'Ab': '466544', 'A': 'x02220', 'Bb': 'x13331', 'B': 'x24442',
+      'Cm': 'x35543', 'C#m': 'x46654', 'Dm': 'xx0231', 'Ebm': 'x68876', 'Em': '022000', 'Fm': '133111',
+      'F#m': '244222', 'Gm': '355333', 'G#m': '466444', 'Am': 'x02210', 'Bbm': 'x13321', 'Bm': 'x24432',
+      'C7': 'x32310', 'C#7': 'x46464', 'D7': 'xx0212', 'Eb7': 'x68686', 'E7': '020100', 'F7': '131211',
+      'F#7': '242322', 'G7': '320001', 'Ab7': '464544', 'A7': 'x02020', 'Bb7': 'x13131', 'B7': 'x21202',
+      'Cm7': 'x35343', 'C#m7': 'x46454', 'Dm7': 'xx0211', 'Ebm7': 'x68676', 'Em7': '022030', 'Fm7': '131111',
+      'F#m7': '242222', 'Gm7': '353333', 'G#m7': '464444', 'Am7': 'x02010', 'Bbm7': 'x13121', 'Bm7': 'x24232',
+    };
+
+    // What the player fingers for a chord, with the capo where it is.
+    function chordName(chord) {
+      const q = CHORD_QUALITIES[chord[3]];
+      const root = ((chord[2] - chordsCapo) % 12 + 12) % 12;
+      return (q[0] === 'm' ? MINOR_NAMES : MAJOR_NAMES)[root] + q;
+    }
+
+    function resetChords() {
+      clearInterval(chordsPoll); chordsPoll = null;
+      clearInterval(chordsTimer); chordsTimer = null;
+      chordsData = null; chordEls = []; chordNow = -2;
+      document.querySelectorAll('.chord-row, #chords-block').forEach(el => el.remove());
+      document.getElementById('chords-btn').classList.toggle('on', chordsOn);
+      document.getElementById('chords-bar').classList.toggle('hidden', !chordsOn || !currentVideoId);
+      document.getElementById('chords-strip').classList.add('hidden');
+      document.getElementById('chords-capo').classList.add('off');
+      document.getElementById('chords-status').textContent = '';
+      if (chordsOn && currentVideoId) loadChords();
+    }
+
+    function toggleChords() {
+      chordsOn = !chordsOn;
+      localStorage.setItem('letras_chords', chordsOn ? '1' : '0');
+      resetChords();
+    }
+
+    function chordsStatus(text, retry) {
+      const el = document.getElementById('chords-status');
+      el.textContent = text;
+      if (retry) {
+        const b = document.createElement('button');
+        b.textContent = 'Try again';
+        b.onclick = () => loadChords(true);
+        el.appendChild(b);
+      }
+    }
+
+    async function loadChords(start = false) {
+      const videoId = currentVideoId;
+      clearInterval(chordsPoll); chordsPoll = null;
+      let r;
+      try {
+        r = await (await fetch('/api/chords/' + videoId, { method: start ? 'POST' : 'GET' })).json();
+      } catch (e) {
+        r = { status: 'error', error: 'the server did not answer', can_extract: true };
+      }
+      if (videoId !== currentVideoId || !chordsOn) return;
+      if (r.status === 'ready') {
+        chordsData = r.chords;
+        const saved = localStorage.getItem('letras_capo_' + videoId);
+        chordsCapo = saved !== null ? parseInt(saved, 10) : chordsData.fit.capo;
+        renderChords();
+        return;
+      }
+      if (r.status === 'missing' && r.can_extract && !start) return loadChords(true);
+      if (r.status === 'working') {
+        chordsStatus('Listening to the recording to work out the chords… (takes about half a minute)');
+        chordsPoll = setInterval(() => loadChords(), 2500);
+        return;
+      }
+      if (r.status === 'error') chordsStatus('Couldn’t work out the chords: ' + r.error + '.', r.can_extract !== false);
+      else chordsStatus('No guitar chords for this song yet.');
+    }
+
+    function chordLabel(i, held) {
+      const chord = chordsData.chords[i];
+      const el = document.createElement('span');
+      el.className = 'chord' + (held ? ' held' : '');
+      el.textContent = chordName(chord);
+      el.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!ytPlayer || typeof ytPlayer.seekTo !== 'function') return;
+        ytPlayer.seekTo(chord[0], true);
+        if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
+      });
+      (chordEls[i] = chordEls[i] || []).push(el);
+      return el;
+    }
+
+    // When a line stops being sung, in lyric time. Timed lyrics usually say, but captions
+    // often stretch a line to the next one; its length caps it, so a long interlude after
+    // it does not pile up above its words.
+    function lineEnd(i) {
+      const seg = segments[i];
+      const next = i + 1 < segments.length ? segments[i + 1].start : Infinity;
+      const guess = seg.start + Math.min(12, Math.max(4, (seg.text || '').length * 0.35));
+      const own = seg.end > seg.start ? Math.min(seg.end, guess) : guess;
+      return Math.min(next, Math.max(own, seg.start + 1));
+    }
+
+    function looseChordRow(parent, before) {
+      const row = document.createElement('div');
+      row.className = 'chord-row loose';
+      row.dir = 'ltr';
+      parent.insertBefore(row, before);
+      return row;
+    }
+
+    function renderChords() {
+      document.querySelectorAll('.chord-row, #chords-block').forEach(el => el.remove());
+      chordEls = []; chordNow = -2;
+      if (!chordsOn || !chordsData) return;
+      const chords = chordsData.chords;
+      const lyrics = document.getElementById('lyrics');
+      const inline = isSynced && segments.length > 0 && !!document.getElementById('seg-0');
+
+      if (inline) {
+        // chord time → lyric time, as the lyrics may have been nudged
+        const at = c => c[0] + syncOffset + 0.15;
+        let k = 0;
+        for (let si = 0; si < segments.length; si++) {
+          const segEl = document.getElementById('seg-' + si);
+          if (!segEl) continue;
+          const from = segments[si].start, to = lineEnd(si);
+          // chords played before this line starts, since the last one ended
+          let loose = null;
+          while (k < chords.length && at(chords[k]) + chords[k][1] <= from) {
+            if (si === 0 || at(chords[k]) >= lineEnd(si - 1) - 0.01) {
+              loose = loose || looseChordRow(lyrics, segEl);
+              loose.appendChild(chordLabel(k, false));
+            }
+            k++;
+          }
+          // chords heard while it is sung: the one already ringing, then each change
+          const row = document.createElement('div');
+          row.className = 'chord-row';
+          row.dir = getComputedStyle(segEl).direction;
+          let j = k;
+          while (j < chords.length && at(chords[j]) < to) {
+            const a = Math.max(at(chords[j]), from), b = Math.min(at(chords[j]) + chords[j][1], to);
+            if (b - a > 0.12 || at(chords[j]) >= from) {
+              const el = chordLabel(j, at(chords[j]) < from - 0.4);
+              el.style.flex = Math.max(0.05, b - a).toFixed(2) + ' 1 0px';
+              if (!row.firstChild && a - from > 0.3) {       // the line starts with no chord
+                const lead = document.createElement('span');
+                lead.style.flex = (a - from).toFixed(2) + ' 1 0px';
+                row.appendChild(lead);
+              }
+              row.appendChild(el);
+            }
+            if (at(chords[j]) + chords[j][1] > to) break;    // still ringing after the line
+            j++;
+          }
+          k = j;
+          if (row.querySelector('.chord')) {
+            // as wide as the words, so a chord lands near the word it changes on
+            const range = document.createRange();
+            const tr = segEl.querySelector('.translation');
+            range.setStart(segEl, 0);
+            if (tr) range.setEndBefore(tr); else range.setEnd(segEl, segEl.childNodes.length);
+            const rects = range.getClientRects();
+            const lines = new Set(Array.from(rects, r => Math.round(r.top / 8)));
+            if (lines.size === 1) row.style.width = Math.ceil(range.getBoundingClientRect().width) + 'px';
+            else row.style.width = '100%';
+            segEl.insertBefore(row, segEl.firstChild);
+          }
+        }
+        // what is left after the last line
+        let tail = null;
+        const last = lineEnd(segments.length - 1);
+        for (; k < chords.length; k++) {
+          if (at(chords[k]) < last - 0.01) continue;
+          tail = tail || looseChordRow(lyrics, null);
+          tail.appendChild(chordLabel(k, false));
+        }
+      } else {
+        // no timed lyrics: a chart of the whole song, eight chords to a row
+        const block = document.createElement('div');
+        block.id = 'chords-block';
+        lyrics.insertBefore(block, lyrics.firstChild);
+        let row = null;
+        chords.forEach((c, i) => {
+          const gap = i ? c[0] - (chords[i - 1][0] + chords[i - 1][1]) : 0;
+          if (!row || row.childNodes.length >= 8 || gap > 2) row = looseChordRow(block, null);
+          row.appendChild(chordLabel(i, false));
+        });
+      }
+      renderShapes();
+
+      let msg = 'Guitar chords, worked out by ear from the recording — expect a wrong one here and there. ';
+      if (chordsCapo > 0) msg += 'Capo on fret ' + chordsCapo + ': these shapes sound in the recording’s key. ';
+      if (Math.abs(chordsData.tuning) > 0.2) msg += 'The recording is tuned a little off standard pitch, so playing along will sound slightly out. ';
+      chordsStatus(msg);
+      document.getElementById('chords-capo').classList.remove('off');
+      document.getElementById('chords-capo-label').textContent =
+        (chordsCapo ? 'Capo ' + chordsCapo : 'No capo') + (chordsCapo === chordsData.fit.capo ? '' : ' *');
+      if (!chordsTimer) chordsTimer = setInterval(tickChords, 80);
+      tickChords();
+    }
+
+    var chordsResize = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(chordsResize);
+      chordsResize = setTimeout(() => { if (chordsOn && chordsData) renderChords(); }, 200);
+    });
+
+    function moveCapo(delta) {
+      if (!chordsData) return;
+      chordsCapo = delta === null ? chordsData.fit.capo : Math.min(11, Math.max(0, chordsCapo + delta));
+      if (currentVideoId) {
+        if (chordsCapo === chordsData.fit.capo) localStorage.removeItem('letras_capo_' + currentVideoId);
+        else localStorage.setItem('letras_capo_' + currentVideoId, chordsCapo);
+      }
+      renderChords();
+    }
+
+    // A chord box: six strings, four frets, the nut on top (or the fret number beside it).
+    function shapeSvg(frets) {
+      const f = frets.split('').map(ch => ch === 'x' ? -1 : parseInt(ch, 10));
+      const pressed = f.filter(v => v > 0);
+      const top = Math.max(...pressed, 0), low = pressed.length ? Math.min(...pressed) : 1;
+      const base = top <= 4 ? 1 : low;
+      const X = i => 9 + i * 7.2, Y = n => 14 + n * 9;
+      let h = '';
+      for (let i = 0; i < 6; i++) h += `<line x1="${X(i)}" y1="${Y(0)}" x2="${X(i)}" y2="${Y(4)}" stroke="currentColor" stroke-width="0.8" opacity="0.55"/>`;
+      for (let n = 0; n <= 4; n++) h += `<line x1="${X(0)}" y1="${Y(n)}" x2="${X(5)}" y2="${Y(n)}" stroke="currentColor" stroke-width="${n === 0 && base === 1 ? 2.6 : 0.8}" opacity="${n === 0 && base === 1 ? 1 : 0.55}"/>`;
+      if (base > 1) h += `<text x="${X(5) + 3.5}" y="${Y(0.5) + 2.5}" font-size="6.5" fill="currentColor">${base}</text>`;
+      // one finger laid across the strings when nothing rings open below it
+      const bar = !f.includes(0) && f.filter(v => v === low).length >= 2;
+      if (bar) {
+        const a = f.indexOf(low), b = f.lastIndexOf(low);
+        h += `<rect x="${X(a) - 2.6}" y="${Y(low - base + 0.5) - 2.6}" width="${X(b) - X(a) + 5.2}" height="5.2" rx="2.6" fill="currentColor"/>`;
+      }
+      f.forEach((v, i) => {
+        if (v < 0) h += `<path d="M${X(i) - 2} ${6}l4 4m0-4l-4 4" stroke="currentColor" stroke-width="0.9" opacity="0.7"/>`;
+        else if (v === 0) h += `<circle cx="${X(i)}" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="0.9"/>`;
+        else if (!(bar && v === low)) h += `<circle cx="${X(i)}" cy="${Y(v - base + 0.5)}" r="2.7" fill="currentColor"/>`;
+      });
+      return `<svg width="58" height="54" viewBox="0 0 58 54" aria-hidden="true">${h}</svg>`;
+    }
+
+    // The song's chords as boxes under the video, the most played first.
+    function renderShapes() {
+      const strip = document.getElementById('chords-strip');
+      strip.innerHTML = '';
+      const held = new Map();
+      for (const c of chordsData.chords) held.set(chordName(c), (held.get(chordName(c)) || 0) + c[1]);
+      const names = [...held.keys()].sort((a, b) => held.get(b) - held.get(a)).slice(0, 16);
+      for (const name of names) {
+        const box = document.createElement('div');
+        box.className = 'shape';
+        box.dataset.chord = name;
+        box.innerHTML = '<b></b>' + shapeSvg(SHAPES[name]);
+        box.firstChild.textContent = name;
+        strip.appendChild(box);
+      }
+      strip.classList.toggle('hidden', !names.length);
+    }
+
+    function tickChords() {
+      if (!chordsOn || !chordsData) return;
+      if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+      const t = ytPlayer.getCurrentTime() + 0.1;      // the eye wants the change a touch early
+      const chords = chordsData.chords;
+      let lo = 0, hi = chords.length - 1, idx = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (chords[mid][0] <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1;
+      }
+      if (idx >= 0 && t > chords[idx][0] + chords[idx][1] + 0.3) idx = -1;
+      if (idx === chordNow) return;
+      (chordEls[chordNow] || []).forEach(el => el.classList.remove('on'));
+      (chordEls[idx] || []).forEach(el => el.classList.add('on'));
+      const loose = idx >= 0 && chordEls[idx] && chordEls[idx][0] && chordEls[idx][0].parentNode.classList.contains('loose');
+      // with no timed lyrics to follow, the chart does the scrolling itself
+      if (loose && !isSynced && !isEstimated && Date.now() > userScrollUntil) {
+        const row = chordEls[idx][0].parentNode;
+        const before = chordEls[chordNow] && chordEls[chordNow][0] && chordEls[chordNow][0].parentNode;
+        if (row !== before) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      chordNow = idx;
+      // in the strip: the shape being played, and the one to get ready for
+      const now = idx >= 0 ? chordName(chords[idx]) : null;
+      let nextIdx = idx + 1;
+      while (nextIdx < chords.length && now && chordName(chords[nextIdx]) === now) nextIdx++;
+      const next = nextIdx < chords.length ? chordName(chords[nextIdx]) : null;
+      const strip = document.getElementById('chords-strip');
+      for (const box of strip.children) {
+        box.classList.toggle('on', box.dataset.chord === now);
+        box.classList.toggle('next', box.dataset.chord === next && next !== now);
+        if (box.dataset.chord === now) {
+          const want = box.offsetLeft - strip.offsetLeft - (strip.clientWidth - box.offsetWidth) / 2;
+          if (box.offsetLeft - strip.offsetLeft < strip.scrollLeft || box.offsetLeft - strip.offsetLeft + box.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+            strip.scrollTo({ left: Math.max(0, want), behavior: 'smooth' });
+          }
+        }
+      }
+    }
 
     // ── Tin whistle tabs ──────────────────────────────────────────────────────
     // The server hands over the melody as notes [start, duration, midi]. Fingerings are
