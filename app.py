@@ -6,8 +6,10 @@
 # See the LICENSE file for details.
 
 import os
+import re
 import json
 import time
+import threading
 import urllib.request
 import urllib.parse
 from flask import Flask, render_template, jsonify, request, send_file, send_from_directory
@@ -23,7 +25,8 @@ if os.path.exists(_env_path):
                 _k, _v = _line.split("=", 1)
                 os.environ.setdefault(_k.strip(), _v.strip())
 
-from transcriber import process_url, url_id, STATIC_DIR, search_songs, translate_segments, fetch_wikipedia_summary, _google_translate, _check_lrclib
+import helperq
+from transcriber import process_url, url_id, youtube_id, STATIC_DIR, search_songs, translate_segments, fetch_wikipedia_summary, _google_translate, _check_lrclib
 from docx_export import build_docx, safe_filename
 
 app = Flask(__name__)
@@ -95,10 +98,32 @@ def process():
     try:
         data = process_url(url, title, on_stage, duration)
         _jobs[job_id]["stage"] = "done"
-        return jsonify(data)
+        return jsonify(_with_helper(data, url, duration))
     except Exception as e:
         _jobs[job_id]["stage"] = "error"
         return jsonify({"error": str(e)}), 500
+
+
+def _with_helper(data, url, duration=None):
+    """Send what this server could not do for a song to the helper machine.
+
+    Lyrics that came without timing (or did not come at all) go to the front of the line,
+    since someone is looking at them right now; the answer replaces the cached song and the
+    page picks it up. Chords and tabs are worked out ahead of time, behind anyone waiting.
+    """
+    yt_id = youtube_id(url)
+    if not yt_id or not _ID.fullmatch(yt_id):
+        return data
+    data = dict(data)
+    if not data.get("synced") and data.get("by") != "helper":
+        info = {"url": url, "title": data.get("title") or "", "source": data.get("source"),
+                "duration": duration}
+        data["improving"] = helperq.ask("lyrics", yt_id, urgent=True, info=info)
+    if data.get("segments"):
+        for kind in ("chords", "tabs"):      # chords first: quicker, and wanted more often
+            if not os.path.exists(os.path.join(LISTENERS[kind]["dir"], f"{yt_id}.json")):
+                helperq.ask(kind, yt_id, urgent=False)
+    return data
 
 
 @app.route("/api/job_id", methods=["POST"])
@@ -242,11 +267,16 @@ def anchors_save():
 
 
 # ── Whistle tabs and guitar chords, both worked out from the audio ────────────
-# Results live in tabs/<video id>.json and chords/<video id>.json and are committed with the
-# code, so a deployment that cannot listen to the audio itself (no model, or YouTube refusing
-# the server) still serves every song that was worked out somewhere else.
+# Results live in tabs/<video id>.json and chords/<video id>.json. They are committed with
+# the code, so a fresh deployment starts with every song worked out so far.
+#
+# This server can rarely listen for itself: it has no melody model, and YouTube refuses
+# data-centre addresses the audio. What it cannot do goes to the helper machine through
+# helperq, and comes back as a signed upload a few seconds later (see tools/helper.py).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_listen_lock = __import__("threading").Lock()   # one song at a time
+_listen_lock = threading.Lock()     # one song at a time
+_blocked_until = 0.0                # YouTube turned this server away; no point asking again soon
+_ID = re.compile(r"[\w-]{11}")
 
 
 def _has(*modules):
@@ -255,17 +285,19 @@ def _has(*modules):
     return bool(shutil.which("ffmpeg") and all(importlib.util.find_spec(m) for m in modules))
 
 
-def _whistle_tabs(video_id):
+def _whistle_tabs(video_id, audio=None):
     import whistle
-    tabs = whistle.tabs_from_url(f"https://www.youtube.com/watch?v={video_id}")
+    tabs = whistle.tabs_from_audio(audio) if audio else \
+        whistle.tabs_from_url(f"https://www.youtube.com/watch?v={video_id}")
     if len(tabs["notes"]) < 8:
         raise RuntimeError("no melody found in this recording")
     return tabs
 
 
-def _guitar_chords(video_id):
+def _guitar_chords(video_id, audio=None):
     import chords
-    res = chords.chords_from_url(f"https://www.youtube.com/watch?v={video_id}")
+    res = chords.chords_from_audio(audio) if audio else \
+        chords.chords_from_url(f"https://www.youtube.com/watch?v={video_id}")
     if len(res["chords"]) < 4:
         raise RuntimeError("no chords found in this recording")
     return res
@@ -279,20 +311,27 @@ LISTENERS = {
 }
 
 
-def listen_and_save(kind, video_id):
-    """Work a song out from its audio and save it under chords/ or tabs/; returns the path."""
-    spec = LISTENERS[kind]
-    result = spec["work"](video_id)
-    os.makedirs(spec["dir"], exist_ok=True)
-    path = os.path.join(spec["dir"], f"{video_id}.json")
-    tmp = os.path.join(spec["dir"], f".{video_id}.tmp")
+def _save_json(folder, name, data):
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{name}.json")
+    tmp = os.path.join(folder, f".{name}.{threading.get_ident()}.tmp")
     with open(tmp, "w") as f:
-        json.dump(result, f, separators=(",", ":"))
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, path)
     return path
 
 
+def listen_and_save(kind, video_id, audio=None):
+    """Work a song out from its audio and save it under chords/ or tabs/; returns the path.
+
+    `audio` is the recording when the caller already has it on disk (the helper machine
+    downloads a song once and uses it for chords, tabs and lyrics)."""
+    spec = LISTENERS[kind]
+    return _save_json(spec["dir"], video_id, spec["work"](video_id, audio))
+
+
 def _listen_job(kind, video_id):
+    global _blocked_until
     job = LISTENERS[kind]["jobs"][video_id]
     try:
         with _listen_lock:
@@ -300,71 +339,49 @@ def _listen_job(kind, video_id):
             listen_and_save(kind, video_id)
         job["stage"] = "done"
     except Exception as e:
-        job["stage"] = "error"
         text = str(e)
-        # YouTube turns away servers in data centres; trying again from here will not help
-        job["blocked"] = "not a bot" in text or "Sign in to confirm" in text
-        job["error"] = "YouTube would not let this server hear the song" if job["blocked"] else text[:300]
-        if job["blocked"]:
-            _ask_helper(kind, video_id)
-
-
-# When YouTube turns the server away, the song waits here for a helper machine that YouTube
-# does let in (tools/listen_worker.py on Ori's computer). It works the song out, commits the
-# result to chords/ or tabs/ and pushes, and the redeploy serves it. The list lives in memory,
-# so a redeploy empties it; a page still waiting asks again on its next poll.
-_wanted = {kind: {} for kind in ("tabs", "chords")}     # kind -> {video id: asked at}
-_WANTED_MAX = 60
-
-
-def _ask_helper(kind, video_id):
-    """Put a song on the helper's list; False when the list is full."""
-    wanted = _wanted[kind]
-    if video_id not in wanted:
-        if len(wanted) >= _WANTED_MAX:
-            return False
-        wanted[video_id] = time.time()
-    return True
-
-
-@app.route("/api/listen/wanted")
-def api_listen_wanted():
-    """The songs waiting for a helper machine to work them out, oldest first."""
-    return jsonify({kind: sorted(w, key=w.get) for kind, w in _wanted.items()})
+        if "not a bot" in text or "Sign in to confirm" in text:
+            _blocked_until = time.time() + 6 * 3600
+            if helperq.ask(kind, video_id):
+                job["stage"] = "done"       # the helper has it now
+                return
+            text = "YouTube would not let this server hear the song"
+        job["error"] = text[:300]
+        job["stage"] = "error"
 
 
 def _listen_api(kind, video_id):
-    import re
-    import threading
     spec = LISTENERS[kind]
-    jobs, can = spec["jobs"], bool(spec["can"]())
-    if not re.fullmatch(r"[\w-]{11}", video_id):
+    jobs = spec["jobs"]
+    if not _ID.fullmatch(video_id):
         return jsonify({"status": "error", "error": "bad video id"}), 400
     path = os.path.join(spec["dir"], f"{video_id}.json")
     if os.path.exists(path):
-        _wanted[kind].pop(video_id, None)
+        helperq.forget(kind, video_id)
         with open(path) as f:
             return jsonify({"status": "ready", kind: json.load(f)})
-    if video_id in _wanted[kind]:
-        return jsonify({"status": "queued",
-                        "waiting": round(time.time() - _wanted[kind][video_id])})
     job = jobs.get(video_id)
     if job and job["stage"] not in ("done", "error"):
         return jsonify({"status": "working", "elapsed": round(time.time() - job["started_at"])})
-    if request.method == "POST":
-        if not can:     # this deployment cannot listen at all; the helper machine can
-            if _ask_helper(kind, video_id):
-                return jsonify({"status": "queued", "waiting": 0})
-            return jsonify({"status": "error", "error": "too many songs are waiting, try again later",
-                            "can_extract": False})
-        if sum(j["stage"] not in ("done", "error") for j in jobs.values()) >= 4:
-            return jsonify({"status": "error", "error": "busy with other songs, try again in a minute"})
-        jobs[video_id] = {"stage": "queued", "started_at": time.time()}
-        threading.Thread(target=_listen_job, args=(kind, video_id), daemon=True).start()
-        return jsonify({"status": "working", "elapsed": 0})
+    line = helperq.status(kind, video_id)
+    if request.method == "POST" and not (line and line["status"] == "failed"):
+        here = not line and bool(spec["can"]()) and time.time() > _blocked_until and \
+            sum(j["stage"] not in ("done", "error") for j in jobs.values()) < 4
+        if here:
+            jobs[video_id] = {"stage": "queued", "started_at": time.time()}
+            threading.Thread(target=_listen_job, args=(kind, video_id), daemon=True).start()
+            return jsonify({"status": "working", "elapsed": 0})
+        # Someone is waiting now, so a song that was only being prepared ahead moves up
+        if not helperq.ask(kind, video_id):
+            return jsonify({"status": "error", "error": "too many songs are waiting, try again later"})
+        line = helperq.status(kind, video_id)
+    if line and line["status"] == "queued":
+        return jsonify(line)
+    if line:    # the helper tried and could not
+        return jsonify({"status": "error", "error": line["error"], "final": True})
     if job and job["stage"] == "error":
-        return jsonify({"status": "error", "error": job["error"], "can_extract": can})
-    return jsonify({"status": "missing", "can_extract": True})
+        return jsonify({"status": "error", "error": job["error"]})
+    return jsonify({"status": "missing"})
 
 
 @app.route("/api/tabs/<video_id>", methods=["GET", "POST"])
@@ -377,6 +394,71 @@ def api_tabs(video_id):
 def api_chords(video_id):
     """GET: the guitar chords, or where they stand. POST: start working them out from the audio."""
     return _listen_api("chords", video_id)
+
+
+# ── The helper machine's side of the line ────────────────────────────────────
+
+@app.route("/api/helper/jobs")
+def api_helper_jobs():
+    """The helper asks for work and waits here until there is some (long poll)."""
+    ts = request.args.get("ts", "")
+    if not ts.isdigit() or abs(time.time() - int(ts)) > 300 or \
+            not helperq.verify(helperq.poll_message(ts), request.headers.get("X-Letras-Sig", "")):
+        return jsonify({"error": "bad signature"}), 403
+    wait = min(max(request.args.get("wait", 0, type=float), 0), 25)
+    job = helperq.take(wait, urgent_only=request.args.get("urgent") == "1")
+    return jsonify({"job": job, "boot": helperq.BOOT})
+
+
+@app.route("/api/helper/result/<kind>/<ident>", methods=["PUT"])
+def api_helper_result(kind, ident):
+    """The helper hands in a result, or says why there is none. Signed, so only it can."""
+    body = request.get_data()
+    if kind not in helperq.KINDS or not _ID.fullmatch(ident) or len(body) > 2_000_000:
+        return jsonify({"error": "bad request"}), 400
+    if not helperq.verify(helperq.body_message(kind, ident, body), request.headers.get("X-Letras-Sig", "")):
+        return jsonify({"error": "bad signature"}), 403
+    data = json.loads(body)
+    if data.get("error"):
+        helperq.finish(kind, ident, error=data["error"])
+        return jsonify({"ok": True})
+    if kind == "lyrics":
+        url = data.get("url") or ""
+        if youtube_id(url) != ident or not isinstance(data.get("segments"), list):
+            return jsonify({"error": "bad lyrics"}), 400
+        data["id"] = url_id(url)
+        _save_json(STATIC_DIR, data["id"], data)
+    else:
+        _save_json(LISTENERS[kind]["dir"], ident, data)
+    helperq.finish(kind, ident)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/helper/have")
+def api_helper_have():
+    """Which songs this deployment holds, so the helper can bring what is missing after a restart."""
+    out = {"boot": helperq.BOOT}
+    for kind, spec in LISTENERS.items():
+        try:
+            out[kind] = sorted(f[:-5] for f in os.listdir(spec["dir"])
+                               if f.endswith(".json") and not f.startswith("."))
+        except OSError:
+            out[kind] = []
+    return jsonify(out)
+
+
+@app.route("/api/helper/state")
+def api_helper_state():
+    """Who is in line and whether the helper is around (nothing private: video ids only)."""
+    return jsonify(helperq.overview())
+
+
+@app.route("/api/lyrics_line/<video_id>")
+def api_lyrics_line(video_id):
+    """Is the helper still working on better lyrics for this song?"""
+    if not _ID.fullmatch(video_id):
+        return jsonify({"status": "none"})
+    return jsonify(helperq.status("lyrics", video_id) or {"status": "none"})
 
 
 @app.route("/api/export/docx/<song_id>")

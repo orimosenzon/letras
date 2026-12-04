@@ -595,6 +595,42 @@
       color: var(--muted);
     }
 
+    /* ── Work card: something is being worked out, and this is how far along it is ── */
+    .work {
+      display: flex; flex-direction: column; gap: 9px;
+      padding: 13px 15px; border-radius: 12px;
+      border: 1px solid #1f6f68; background: #0f2a28cc;
+      text-align: start; color: var(--muted); line-height: 1.45;
+    }
+    .work-head { display: flex; align-items: center; gap: 11px; }
+    .work-eq { display: flex; align-items: flex-end; gap: 2px; height: 18px; flex: none; }
+    .work-eq i { width: 3px; height: 100%; border-radius: 2px; background: var(--accent-soft);
+                 transform-origin: bottom; animation: work-eq 0.9s infinite ease-in-out; }
+    .work-eq i:nth-child(2) { animation-delay: -0.6s; }
+    .work-eq i:nth-child(3) { animation-delay: -0.3s; }
+    .work-eq i:nth-child(4) { animation-delay: -0.75s; }
+    @keyframes work-eq { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+    .work-text { flex: 1; min-width: 0; }
+    .work-text b { display: block; font-size: 0.95rem; font-weight: 600; color: var(--text); }
+    .work-text span { display: block; font-size: 0.82rem; }
+    .work-text span:empty { display: none; }
+    .work-left { flex: none; font-size: 0.78rem; color: var(--accent-soft); font-variant-numeric: tabular-nums; }
+    .work-bar { height: 6px; border-radius: 3px; background: #ffffff1a; overflow: hidden; }
+    .work-bar > div { height: 100%; width: 0; border-radius: 3px;
+                      background: linear-gradient(90deg, var(--accent-strong), var(--accent-soft));
+                      transition: width 0.5s linear; }
+    .work-bar.unknown > div { width: 34%; transition: none; animation: slide 1.3s infinite ease-in-out; }
+    .work.idle, .work.error { border-color: var(--line); background: #151a1bcc; }
+    .work.idle .work-eq i { animation: none; transform: scaleY(0.2); background: var(--faint); }
+    .work.idle .work-bar, .work.error .work-bar, .work.error .work-eq, .work.done .work-bar { display: none; }
+    .work.done { border-color: #1f6f68; }
+    .work.done .work-eq i { animation: none; transform: scaleY(0.6); }
+    .work button { align-self: flex-start; color: var(--accent-soft); text-decoration: underline; font-size: 0.85rem; }
+    #lyrics-work { margin: 0 12px 14px; }
+    #lyrics-work:empty { display: none; }
+    #chords-status, #tabs-status { flex: 1 1 100%; }
+    #chords-status:has(.work), #tabs-status:has(.work) { font-size: 1rem; }
+
     /* Status toast: loading stages while a song opens, errors afterwards */
     #status-toast {
       position: absolute;
@@ -686,6 +722,10 @@
     #no-lyrics b { display: block; font-size: 1.15rem; color: var(--text); margin-bottom: 6px; }
     #no-lyrics .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
     #no-lyrics a { text-decoration: none; }
+    /* while a computer is writing the lyrics down by ear, "no lyrics" is not the news */
+    #no-lyrics .meanwhile, #no-lyrics.waiting b, #no-lyrics.waiting .why { display: none; }
+    #no-lyrics.waiting .meanwhile { display: inline; }
+    #no-lyrics.waiting { margin-top: 3vh; }
 
     /* Desktop: video on the left, lyrics on the right */
     @media (min-width: 860px) {
@@ -1643,6 +1683,56 @@
       }
     }
 
+    // ── Work card ──
+    // One per host element. `o`: { title, detail, state: 'busy' | 'idle' | 'error' | 'done',
+    // eta: seconds the work usually takes, elapsed: seconds it has been running, action: {label, fn} }.
+    // With an eta the bar fills by the clock (four fifths of the way at the usual time, then it
+    // slows down rather than lie about being finished); without one it just shows life.
+    const workTimers = new WeakMap();
+
+    function workCard(host, o) {
+      if (!host) return;
+      clearInterval(workTimers.get(host));
+      if (!o) { host.textContent = ''; return; }
+      let card = host.querySelector(':scope > .work');
+      if (!card) {
+        host.textContent = '';
+        card = document.createElement('div');
+        card.innerHTML = '<div class="work-head"><div class="work-eq"><i></i><i></i><i></i><i></i></div>' +
+          '<div class="work-text"><b></b><span></span></div><div class="work-left"></div></div>' +
+          '<div class="work-bar"><div></div></div>';
+        host.appendChild(card);
+      }
+      const state = o.state || 'busy';
+      card.className = 'work ' + state;
+      card.querySelector('b').textContent = o.title || '';
+      card.querySelector('.work-text span').textContent = o.detail || '';
+      const bar = card.querySelector('.work-bar'), fill = bar.firstChild, left = card.querySelector('.work-left');
+      const old = card.querySelector('button');
+      if (old) old.remove();
+      if (o.action) {
+        const b = document.createElement('button');
+        b.textContent = o.action.label;
+        b.onclick = o.action.fn;
+        card.appendChild(b);
+      }
+      left.textContent = '';
+      if (state !== 'busy') return;
+      if (!(o.eta > 0)) { bar.classList.add('unknown'); fill.style.width = ''; return; }
+      bar.classList.remove('unknown');
+      const began = Date.now() - (o.elapsed || 0) * 1000;
+      const tick = () => {
+        if (!card.isConnected) { clearInterval(workTimers.get(host)); return; }
+        const t = (Date.now() - began) / 1000;
+        fill.style.width = Math.min(97, 100 * (1 - Math.exp(-1.6 * t / o.eta))).toFixed(1) + '%';
+        const rest = Math.ceil(o.eta - t);
+        left.textContent = rest > 60 ? 'about ' + Math.round(rest / 60) + ' min'
+          : rest > 1 ? 'about ' + rest + ' s' : 'almost there';
+      };
+      tick();
+      workTimers.set(host, setInterval(tick, 500));
+    }
+
     const STAGE_LABELS = {
       starting:  { label: 'Finding the lyrics…',      hint: '' },
       lookup:    { label: 'Finding the lyrics…',      hint: 'Asking YouTube which song this is' },
@@ -1812,9 +1902,9 @@
       const slow = setTimeout(() => { if (gen === _queryGen) setStatus('Still searching — the server may be waking up…'); }, 6000);
 
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-        const data = await res.json();
+        const data = await fetchJson(`/api/search?q=${encodeURIComponent(q)}`);
         if (gen !== _queryGen) return;
+        if (data.query) lastQuery = data.query;     // the server had to rephrase; more pages follow suit
         if (!data.results || data.results.length === 0) {
           grid.innerHTML = '';
           lastResults = [];
@@ -1830,11 +1920,30 @@
       } catch (e) {
         if (gen !== _queryGen) return;
         grid.innerHTML = '';
-        setStatus('Search failed: ' + e.message, true);
+        setStatus(e.message + '.', true);
       } finally {
         clearTimeout(slow);
         if (gen === _queryGen) setProgress('hide');
       }
+    }
+
+    // GET some JSON, patiently: while a new version of the server goes up it answers 502 for
+    // a few seconds, and phones drop connections. Three tries before giving up, in words
+    // a person can read.
+    async function fetchJson(url, tries = 3) {
+      let last = 'No answer from the server. Check your connection and try again';
+      for (let i = 0; i < tries; i++) {
+        if (i) await new Promise(r => setTimeout(r, 1500 * i));
+        try {
+          const res = await fetch(url);
+          if (res.status >= 502 && res.status <= 504) { last = 'The server is restarting. Try again in a moment'; continue; }
+          if (!res.ok) throw new Error('The server answered with an error (' + res.status + ')');
+          return await res.json();
+        } catch (e) {
+          if (/server answered/.test(e.message)) throw e;
+        }
+      }
+      throw new Error(last);
     }
 
     // ── More results as the list is scrolled ─────────────────────────────────
@@ -1969,6 +2078,7 @@
       lrclib_plain: 'Lyrics from LRClib',
       genius: 'Lyrics from Genius',
       lyrics_ovh: 'Lyrics from lyrics.ovh',
+      ear: 'Lyrics written down by ear, automatically',
     };
 
     async function selectSong(song, startTime = 0, autoLang = '', isFallback = false, push = true) {
@@ -2008,12 +2118,14 @@
         bg.classList.add('visible');
       }
 
-      setStatus('Finding the lyrics…');
-      _startHintTimers('starting');
+      setStatus('');
+      loadStartedAt = Date.now();
+      showLoadStage('starting');
       setProgress('indeterminate');
 
       clearInterval(pollTimer);
       pollTimer = null;
+      clearTimeout(improveTimer);
       fetch('/api/job_id', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2037,67 +2149,169 @@
       };
 
       try {
-        const res = await fetch('/api/process', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: song.url, title: song.title, duration: song.duration || null })
-        });
-        const data = await res.json();
+        const data = await fetchSong(song, gen);
         if (gen !== loadGen) return;
         finish();
 
         if (data.error) {
           setProgress('hide');
-          setStatus('');
           renderLyricsError(data.error, song);
           return;
         }
 
         setProgress('full');
-        setStatus('');
-        segments = data.segments || [];
-        isSynced = data.synced !== false && segments.length > 0;
-        isEstimated = !isSynced && segments.length > 1;
-        estReady = false;
-        anchors = isEstimated ? loadAnchors(videoId, data.anchors) : [];
-        currentSongTitle = data.title || song.title || '';
-        document.getElementById('song-title').textContent = currentSongTitle;
-        document.title = currentSongTitle ? currentSongTitle + ' — Letras' : 'Letras';
-        renderCredits(data);
-        console.log('[Letras] Lyrics source:', data.source || 'unknown');
-        renderLyrics(segments, isSynced);
-        document.getElementById('lyrics-source').textContent = segments.length ? (SOURCE_NOTES[data.source] || '') : '';
-        document.getElementById('offset-controls').classList.toggle('off', !isSynced && !isEstimated);
-        applyEstimate();
-        renderTabs();
-        renderChords();
-
-        currentSongId = data.id;
-        currentTranslations = {};
-        const sel = document.getElementById('translate-select');
-        sel.value = '';
-        sel.classList.remove('on');
-        document.getElementById('translation-bar').style.display = 'flex';
-        document.getElementById('translate-select').style.display = segments.length ? '' : 'none';
-        document.getElementById('docx-item').style.display = segments.length ? '' : 'none';
-        document.getElementById('copy-lyrics-item').style.display = segments.length ? '' : 'none';
+        applySongData(data, song, videoId);
         if (segments.length) addRecent(videoId, currentSongTitle, song.duration);
-
         if (autoLang && segments.length) {
-          sel.value = autoLang;
+          document.getElementById('translate-select').value = autoLang;
           await onTranslateLangChange();
         }
-
         startUrlUpdater();
-
         setTimeout(() => { if (gen === loadGen) setProgress('hide'); }, 600);
+        if (data.improving) watchLyricsLine(song, videoId, gen, 0);
       } catch (e) {
         if (gen !== loadGen) return;
         finish();
         setProgress('hide');
-        setStatus('');
         renderLyricsError(e.message, song);
       }
+    }
+
+    // The lyrics request, tried again when the server is in the middle of a restart (a new
+    // version going up answers 502 for a few seconds) or the connection blinks.
+    async function fetchSong(song, gen) {
+      let lastError;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt) {
+          workCard(document.getElementById('lyrics-work'),
+            { title: 'Finding the lyrics…', detail: 'The server did not answer. Trying again…' });
+          await new Promise(r => setTimeout(r, 2500 * attempt));
+          if (gen !== loadGen) return {};
+          loadStartedAt = Date.now();
+        }
+        try {
+          const res = await fetch('/api/process', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: song.url, title: song.title, duration: song.duration || null })
+          });
+          if (res.status >= 502 && res.status <= 504) { lastError = new Error('The server is not answering right now'); continue; }
+          return await res.json();
+        } catch (e) {
+          lastError = new Error('No answer from the server. Check your connection');
+        }
+      }
+      throw lastError;
+    }
+
+    // Put a song's lyrics on screen. Also runs a second time when better lyrics arrive for
+    // the song that is already playing, so it must not disturb the player.
+    function applySongData(data, song, videoId) {
+      segments = data.segments || [];
+      isSynced = data.synced !== false && segments.length > 0;
+      isEstimated = !isSynced && segments.length > 1;
+      estReady = false;
+      anchors = isEstimated ? loadAnchors(videoId, data.anchors) : [];
+      currentSongTitle = data.title || song.title || '';
+      currentLyricsSource = data.source || '';
+      document.getElementById('song-title').textContent = currentSongTitle;
+      document.title = currentSongTitle ? currentSongTitle + ' — Letras' : 'Letras';
+      renderCredits(data);
+      console.log('[Letras] Lyrics source:', data.source || 'unknown', data.timing ? '(timing: ' + data.timing + ')' : '');
+      renderLyrics(segments, isSynced);
+      let note = segments.length ? (SOURCE_NOTES[data.source] || '') : '';
+      if (note && data.timing === 'ear' && data.source !== 'ear') note += ', timed by listening to the recording';
+      if (note && data.timing === 'captions') note += ', timed by the video’s captions';
+      document.getElementById('lyrics-source').textContent = note;
+      document.getElementById('offset-controls').classList.toggle('off', !isSynced && !isEstimated);
+      applyEstimate();
+      renderTabs();
+      renderChords();
+
+      currentSongId = data.id;
+      currentTranslations = {};
+      const sel = document.getElementById('translate-select');
+      sel.value = '';
+      sel.classList.remove('on');
+      document.getElementById('translation-bar').style.display = 'flex';
+      sel.style.display = segments.length ? '' : 'none';
+      document.getElementById('docx-item').style.display = segments.length ? '' : 'none';
+      document.getElementById('copy-lyrics-item').style.display = segments.length ? '' : 'none';
+    }
+
+    // ── Better lyrics on the way ──
+    // When the lyrics came without timing, or did not come at all, the server asks a computer
+    // that can hear the recording to time them, or to write them down by ear. This follows
+    // that work with a card above the lyrics and swaps the result in when it lands.
+    var improveTimer = null;
+
+    async function watchLyricsLine(song, videoId, gen, rounds) {
+      clearTimeout(improveTimer);
+      const again = ms => { improveTimer = setTimeout(() => watchLyricsLine(song, videoId, gen, rounds), ms); };
+      const host = () => document.getElementById('lyrics-work');
+      const had = segments.length > 0;
+      let r;
+      try {
+        r = await (await fetch('/api/lyrics_line/' + videoId)).json();
+      } catch (e) {
+        return again(5000);
+      }
+      if (gen !== loadGen) return;
+      if (r.status === 'queued') {
+        if (r.helper !== 'online') {
+          workCard(host(), { state: 'idle',
+            title: had ? 'These lyrics have no exact timing yet' : 'No written lyrics for this song yet',
+            detail: (had ? 'A computer that listens to the recording will time them'
+                         : 'A computer that listens to the recording will try to write them down by ear') +
+                    ', but it is offline right now. This song is saved in line for when it is back.' });
+          return again(5000);
+        }
+        const working = r.working !== null && r.working !== undefined;
+        const none = document.getElementById('no-lyrics');
+        if (none) none.classList.add('waiting');
+        workCard(host(), {
+          title: had ? 'Timing these lyrics to the recording…' : 'Writing the lyrics down by ear…',
+          detail: !working ? (r.ahead > 0 ? 'In line: ' + r.ahead + (r.ahead === 1 ? ' song' : ' songs') + ' ahead of this one' : 'Starting in a moment')
+                : had ? 'Listening for when each line is sung. The highlight will follow the singing when this is done.'
+                      : 'Nobody has written them down, so a computer is listening to the recording. This can take a couple of minutes.',
+          eta: working ? (had ? Math.min(r.typical || 45, 60) : Math.max(r.typical || 45, 90)) : 0,
+          elapsed: r.working || 0 });
+        return again(1500);
+      }
+      if (r.status === 'failed') {
+        const none = document.getElementById('no-lyrics');
+        if (none) none.classList.remove('waiting');
+        workCard(host(), had ? null : { state: 'error', title: 'No lyrics could be written down for this song',
+          detail: r.error ? r.error.charAt(0).toUpperCase() + r.error.slice(1) + '.' : '' });
+        return;
+      }
+      // Out of the line: the result (if there was one) is in the server's cache now
+      let data;
+      try {
+        data = await fetchSong(song, gen);
+      } catch (e) {
+        return;
+      }
+      if (gen !== loadGen || !data || data.error) return;
+      const better = (data.synced && !isSynced) || (data.segments || []).length > segments.length;
+      if (better) {
+        const lang = document.getElementById('translate-select').value;
+        applySongData(data, song, videoId);
+        if (segments.length) addRecent(videoId, currentSongTitle, song.duration);
+        workCard(host(), { state: 'done', title: had ? 'The lyrics now follow the singing' : 'Lyrics written down by ear',
+                           detail: had ? '' : 'A computer wrote these by listening, so expect some wrong words.' });
+        setTimeout(() => { if (gen === loadGen) workCard(host(), null); }, 7000);
+        if (lang && segments.length) {
+          document.getElementById('translate-select').value = lang;
+          onTranslateLangChange();
+        }
+        return;
+      }
+      if (data.improving && rounds < 3) {         // the server restarted mid-way and asked again
+        rounds++;
+        return again(2000);
+      }
+      workCard(host(), null);
     }
 
     function ytVideoId(url) {
@@ -2112,8 +2326,12 @@
     }
 
     function _setHint(msg) {
-      const isPlayer = currentScreen === 'player';
-      const el = document.getElementById(isPlayer ? 'status-hint' : 'search-status-hint');
+      if (currentScreen === 'player') {     // on the player the hint is the card's second line
+        const span = document.querySelector('#lyrics-work .work.busy .work-text span');
+        if (span && msg) span.textContent = msg;
+        return;
+      }
+      const el = document.getElementById('search-status-hint');
       if (el) el.textContent = msg;
     }
 
@@ -2129,10 +2347,22 @@
       });
     }
 
+    var loadStartedAt = 0;
+    var currentLyricsSource = '';
+
+    // The search for lyrics, as a card above the placeholder lines: which source is being
+    // asked right now, and a bar that fills by the time the whole search usually takes.
+    function showLoadStage(stage, hint) {
+      const info = STAGE_LABELS[stage] || STAGE_LABELS.starting;
+      workCard(document.getElementById('lyrics-work'), {
+        title: info.label, detail: hint || info.hint,
+        eta: 7, elapsed: (Date.now() - loadStartedAt) / 1000 });
+      _startHintTimers(stage);
+    }
+
     function updateProgressUI(s) {
-      const info = STAGE_LABELS[s.stage];
-      setStatus(info ? info.label : '');
-      _startHintTimers(s.stage);
+      if (currentScreen !== 'player') return;
+      if (STAGE_LABELS[s.stage] && _hintStage !== s.stage) showLoadStage(s.stage);
       if (s.stage === 'lrclib') setProgress(40);
       else if (s.stage === 'captions') setProgress(60);
       else if (s.stage === 'plain') setProgress(75);
@@ -2165,7 +2395,7 @@
       const container = document.getElementById('lyrics');
       container.className = '';
       const widths = [62, 78, 54, 70, 0, 66, 82, 58, 74, 0, 60, 76];
-      container.innerHTML = widths.map(w => w
+      container.innerHTML = '<div id="lyrics-work"></div>' + widths.map(w => w
         ? `<div class="lyric-skeleton skeleton" style="width:${w}%"></div>`
         : '<div style="height:18px"></div>').join('');
       container.scrollTop = 0;
@@ -2174,7 +2404,7 @@
     function renderLyricsError(message, song) {
       const container = document.getElementById('lyrics');
       container.className = '';
-      container.innerHTML = '<div id="no-lyrics"><b>Couldn’t load the lyrics</b><span></span>' +
+      container.innerHTML = '<div id="lyrics-work"></div><div id="no-lyrics"><b>Couldn’t load the lyrics</b><span></span>' +
         '<div class="actions"><button class="btn">Try again</button></div></div>';
       container.querySelector('span').textContent = message;
       container.querySelector('button').onclick = () => selectSong(song, 0, '', true, false);
@@ -2182,20 +2412,27 @@
 
     function renderLyrics(segs, synced = true) {
       const container = document.getElementById('lyrics');
-      container.innerHTML = '';
+      container.innerHTML = '<div id="lyrics-work"></div>';
       container.className = synced ? 'synced' : (isEstimated ? 'synced estimated' : '');
       container.scrollTop = 0;
       lastSegIdx = -1;
       lastWordIdx = -1;
       if (!segs.length) {
         const q = encodeURIComponent((currentSongTitle || '') + ' lyrics');
-        container.innerHTML = '<div id="no-lyrics"><b>No lyrics found for this one</b>' +
-          'Not in the lyrics databases, not in the video description, and the video has no captions. ' +
-          'Another upload of the same song often does better.' +
+        container.innerHTML = '<div id="lyrics-work"></div><div id="no-lyrics"><b>No lyrics found for this one</b>' +
+          '<span class="why">Not in the lyrics databases, not in the video description, and the video has no captions. ' +
+          'Another upload of the same song often does better.</span>' +
+          '<span class="meanwhile">Meanwhile, another upload of the same song may already have its lyrics.</span>' +
           '<div class="actions"><button class="btn">← Other versions</button>' +
           `<a class="ghost-btn" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Search the web ↗</a></div></div>`;
         container.querySelector('button').onclick = otherVersions;
         return;
+      }
+      if (currentLyricsSource === 'ear') {
+        const notice = document.createElement('div');
+        notice.className = 'lyrics-note';
+        notice.textContent = 'Nobody has written these lyrics down, so a computer did, by listening to the recording. Expect some wrong words.';
+        container.appendChild(notice);
       }
       if (!synced) {
         const notice = document.createElement('div');
@@ -2822,7 +3059,7 @@
     }
 
     function resetChords() {
-      clearInterval(chordsPoll); chordsPoll = null;
+      clearTimeout(chordsPoll); chordsPoll = null;
       clearInterval(chordsTimer); chordsTimer = null;
       chordsData = null; chordEls = []; chordNow = -2;
       document.querySelectorAll('.chord-row, #chords-block').forEach(el => el.remove());
@@ -2840,56 +3077,14 @@
       resetChords();
     }
 
-    // YouTube does not let the server download songs, so another machine works them out and
-    // the result reaches the site with the next deploy.
-    function queuedText(what, waiting) {
-      const mins = Math.floor((waiting || 0) / 60);
-      return 'This song is waiting in line for its ' + what + '. They usually appear within ' +
-        'about 15 minutes, and this page will show them by itself' +
-        (mins ? ' (waiting ' + mins + ' min).' : '.');
-    }
-
-    function chordsStatus(text, retry) {
+    function chordsStatus(text) {
       const el = document.getElementById('chords-status');
+      workCard(el, null);
       el.textContent = text;
-      if (retry) {
-        const b = document.createElement('button');
-        b.textContent = 'Try again';
-        b.onclick = () => loadChords(true);
-        el.appendChild(b);
-      }
     }
 
-    async function loadChords(start = false) {
-      const videoId = currentVideoId;
-      clearInterval(chordsPoll); chordsPoll = null;
-      let r;
-      try {
-        r = await (await fetch('/api/chords/' + videoId, { method: start ? 'POST' : 'GET' })).json();
-      } catch (e) {
-        r = { status: 'error', error: 'the server did not answer', can_extract: true };
-      }
-      if (videoId !== currentVideoId || !chordsOn) return;
-      if (r.status === 'ready') {
-        chordsData = r.chords;
-        const saved = localStorage.getItem('letras_capo_' + videoId);
-        chordsCapo = saved !== null ? parseInt(saved, 10) : chordsData.fit.capo;
-        renderChords();
-        return;
-      }
-      if (r.status === 'missing' && r.can_extract && !start) return loadChords(true);
-      if (r.status === 'working') {
-        chordsStatus('Listening to the recording to work out the chords… (takes about half a minute)');
-        chordsPoll = setInterval(() => loadChords(), 2500);
-        return;
-      }
-      if (r.status === 'queued') {
-        chordsStatus(queuedText('chords', r.waiting));
-        chordsPoll = setInterval(() => loadChords(), 20000);
-        return;
-      }
-      if (r.status === 'error') chordsStatus('Couldn’t work out the chords: ' + r.error + '.', r.can_extract !== false);
-      else chordsStatus('No guitar chords for this song yet.');
+    function loadChords() {
+      return loadListen('chords', true);
     }
 
     function chordLabel(i, held) {
@@ -3138,7 +3333,7 @@
     };
 
     function resetTabs() {
-      clearInterval(tabsPoll); tabsPoll = null;
+      clearTimeout(tabsPoll); tabsPoll = null;
       cancelAnimationFrame(tabRaf); tabRaf = 0;
       setTabSound('song');
       tabsData = null; tabEls = []; tabNow = -1;
@@ -3156,49 +3351,95 @@
       resetTabs();
     }
 
-    function tabsStatus(text, retry) {
+    function tabsStatus(text) {
       const el = document.getElementById('tabs-status');
+      workCard(el, null);
       el.textContent = text;
-      if (retry) {
-        const b = document.createElement('button');
-        b.textContent = 'Try again';
-        b.onclick = () => loadTabs(true);
-        el.appendChild(b);
-      }
     }
 
-    async function loadTabs(start = false) {
+    function loadTabs() {
+      return loadListen('tabs', true);
+    }
+
+    // ── Chords and tabs come from listening to the recording, which takes a while ──
+    // The site asks a computer that can hear YouTube; this shows where that stands: in line,
+    // being listened to (with a bar that fills by the usual time), or waiting for that
+    // computer to come back online.
+    const LISTEN = {
+      chords: { what: 'chords', label: 'Chords', doing: 'Working out the chords', usual: 12,
+                on: () => chordsOn, setPoll: t => { chordsPoll = t; }, poll: () => chordsPoll,
+                ready: r => {
+                  chordsData = r.chords;
+                  const saved = localStorage.getItem('letras_capo_' + currentVideoId);
+                  chordsCapo = saved !== null ? parseInt(saved, 10) : chordsData.fit.capo;
+                  renderChords();
+                } },
+      tabs: { what: 'whistle tabs', label: 'Whistle tabs', doing: 'Following the melody to work out the whistle tabs', usual: 40,
+              on: () => tabsOn, setPoll: t => { tabsPoll = t; }, poll: () => tabsPoll,
+              ready: r => {
+                tabsData = r.tabs;
+                const saved = localStorage.getItem('letras_tabshift_' + currentVideoId);
+                tabsShift = saved !== null ? parseInt(saved, 10) : tabsData.fit.shift;
+                renderTabs();
+              } },
+    };
+
+    async function loadListen(kind, start = false) {
+      const spec = LISTEN[kind];
       const videoId = currentVideoId;
-      clearInterval(tabsPoll); tabsPoll = null;
+      const host = document.getElementById(kind + '-status');
+      clearTimeout(spec.poll()); spec.setPoll(null);
+      const again = ms => spec.setPoll(setTimeout(() => loadListen(kind), ms));
       let r;
       try {
-        r = await (await fetch('/api/tabs/' + videoId, { method: start ? 'POST' : 'GET' })).json();
+        const res = await fetch('/api/' + kind + '/' + videoId, { method: start ? 'POST' : 'GET' });
+        r = await res.json();
       } catch (e) {
-        r = { status: 'error', error: 'the server did not answer', can_extract: true };
+        r = null;       // the server is restarting or the connection dropped: keep the card, ask again
       }
-      if (videoId !== currentVideoId || !tabsOn) return;
+      if (videoId !== currentVideoId || !spec.on()) return;
+      if (!r) {
+        if (!host.querySelector('.work')) {
+          workCard(host, { title: 'Getting the ' + spec.what + '…', detail: 'Waiting for the server to answer' });
+        }
+        return again(4000);
+      }
       if (r.status === 'ready') {
-        tabsData = r.tabs;
-        const saved = localStorage.getItem('letras_tabshift_' + videoId);
-        tabsShift = saved !== null ? parseInt(saved, 10) : tabsData.fit.shift;
-        renderTabs();
+        workCard(host, null);
+        spec.ready(r);
         return;
       }
-      if (r.status === 'missing' && r.can_extract && !start) return loadTabs(true);
+      if (r.status === 'missing') return loadListen(kind, true);   // the server forgot (it restarted): ask again
       if (r.status === 'working') {
-        const secs = r.elapsed || 0;
-        tabsStatus('Listening to the melody to work out the whistle tabs… ' +
-          Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' (takes about a minute)');
-        tabsPoll = setInterval(() => loadTabs(), 2500);
-        return;
+        workCard(host, { title: spec.label + ': listening to the recording…', detail: spec.doing,
+                         eta: Math.max(spec.usual, 20), elapsed: r.elapsed });
+        return again(1500);
       }
       if (r.status === 'queued') {
-        tabsStatus(queuedText('whistle tabs', r.waiting));
-        tabsPoll = setInterval(() => loadTabs(), 20000);
+        if (r.helper !== 'online') {
+          workCard(host, { state: 'idle', title: 'The ' + spec.what + ' for this song are not ready yet',
+            detail: 'They are worked out by a computer that listens to the recording, and it is offline right now. ' +
+                    'This song is saved in line, and its ' + spec.what + ' will be here once that computer is back. ' +
+                    'No need to wait on this page.' });
+          return again(5000);
+        }
+        if (r.working === null || r.working === undefined) {
+          workCard(host, { title: spec.label + ': in line to be listened to…',
+            detail: r.ahead > 0 ? (r.ahead === 1 ? 'One song is ahead of this one' : r.ahead + ' songs are ahead of this one')
+                                : 'Starting in a moment' });
+        } else {
+          workCard(host, { title: spec.label + ': listening to the recording…', detail: spec.doing,
+                           eta: r.typical || spec.usual, elapsed: r.working });
+        }
+        return again(1500);
+      }
+      if (r.status === 'error') {
+        workCard(host, { state: 'error', title: 'Couldn’t work out the ' + spec.what + ' for this song',
+                         detail: r.error ? r.error.charAt(0).toUpperCase() + r.error.slice(1) + '.' : '',
+                         action: r.final ? null : { label: 'Try again', fn: () => loadListen(kind, true) } });
         return;
       }
-      if (r.status === 'error') tabsStatus('Couldn’t work out the tabs: ' + r.error + '.', r.can_extract !== false);
-      else tabsStatus('No whistle tabs for this song yet.');
+      workCard(host, { state: 'error', title: 'No ' + spec.what + ' for this song yet' });
     }
 
     // Where a note lands on the whistle: semitones above its bottom note, and whether it had

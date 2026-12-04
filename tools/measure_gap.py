@@ -157,9 +157,14 @@ def main():
     ap.add_argument("--base", default="http://localhost:5001")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "gap_results.json"))
     ap.add_argument("--limit", type=int, default=0, help="only the first N songs (for a quick check)")
+    ap.add_argument("--sample", help="a text file with one query per line, instead of the Hebrew sample")
     args = ap.parse_args()
     base = args.base.rstrip("/")
-    sample = SAMPLE[:args.limit] if args.limit else SAMPLE
+    sample = SAMPLE
+    if args.sample:
+        with open(args.sample) as f:
+            sample = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    sample = sample[:args.limit] if args.limit else sample
 
     rows = []
     for i, q in enumerate(sample, 1):

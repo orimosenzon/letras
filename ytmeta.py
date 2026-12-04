@@ -611,6 +611,17 @@ def probe_clients(video_id, clients):
                             res["cues"] = len(parse_vtt(resp.read().decode("utf-8", "replace")))
                     except Exception as e:
                         res["track_error"] = str(e)[:200]
+                # Can the audio itself be had from here? (what chords and tabs would need)
+                audio = [f for f in info.get("formats") or []
+                         if f.get("acodec") not in (None, "none") and f.get("url")]
+                res["formats"], res["audio_formats"] = len(info.get("formats") or []), len(audio)
+                if audio:
+                    try:
+                        from yt_dlp.networking import Request
+                        with ydl.urlopen(Request(audio[0]["url"], headers={"Range": "bytes=0-4095"})) as resp:
+                            res["audio_bytes"] = len(resp.read())
+                    except Exception as e:
+                        res["audio_error"] = str(e)[:200]
         except Exception as e:
             res = {"error": str(e)[:300]}
         res["secs"] = round(time.time() - t0, 2)

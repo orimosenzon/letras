@@ -4,3 +4,4 @@ yt-dlp
 lyricsgenius
 python-docx
 numpy
+cryptography

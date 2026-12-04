@@ -56,13 +56,20 @@ def load_audio(path):
 
 
 def download_audio(url, folder):
-    """Fetch a video's audio track with yt-dlp; returns the file path."""
+    """Fetch a video's audio track with yt-dlp; returns the file path.
+
+    Songs only: a live stream or an hours-long mix is refused before anything is downloaded.
+    """
     import yt_dlp
     opts = {"format": "bestaudio[abr<=140]/bestaudio/best", "quiet": True, "no_warnings": True, "noprogress": True,
-            "outtmpl": os.path.join(folder, "audio.%(ext)s"), "noplaylist": True}
+            "outtmpl": os.path.join(folder, "audio.%(ext)s"), "noplaylist": True,
+            "match_filter": yt_dlp.utils.match_filter_func("duration < 1200 & !is_live")}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
-        return ydl.prepare_filename(info)
+        path = ydl.prepare_filename(info) if info else None
+    if not path or not os.path.exists(path):
+        raise RuntimeError("too long to be a song (over 20 minutes), or a live stream")
+    return path
 
 
 def _mel_basis():

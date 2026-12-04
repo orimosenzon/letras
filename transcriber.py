@@ -151,7 +151,8 @@ SEARCH_LIMIT = 120      # deeper pages take too long to be worth offering
 
 def search_songs(query: str, offset=None) -> dict:
     """Search YouTube → {"results": [...], "next": offset for the following page or None,
-    "capped": True when the list stops at SEARCH_LIMIT rather than at YouTube's last result}.
+    "capped": True when the list stops at SEARCH_LIMIT rather than at YouTube's last result,
+    "query": what was really searched, when the words as typed found nothing}.
 
     The first page (offset None) comes from the Data API when YOUTUBE_API_KEY is set, with
     yt-dlp as the fallback for any failure (quota, network). Further pages always come from
@@ -163,13 +164,26 @@ def search_songs(query: str, offset=None) -> dict:
     the frontend fetches /api/lrc_check per result and fills badges in as
     they resolve, so the results screen appears right after the YouTube search.
     """
-    entries, next_offset = None, 0
-    if offset is None:
-        entries = _search_youtube_api(query) if YOUTUBE_API_KEY else None
-        offset = 0
-    if entries is None:
-        entries = _search_youtube_ytdlp(query, offset, SEARCH_PAGE) or []
-        next_offset = offset + SEARCH_PAGE if len(entries) >= SEARCH_PAGE else None
+    first_page = offset in (None, 0)
+
+    def page(q, offset):
+        entries, next_offset = None, 0
+        if offset is None:
+            entries = _search_youtube_api(q) if YOUTUBE_API_KEY else None
+            offset = 0
+        if entries is None:
+            entries = _search_youtube_ytdlp(q, offset, SEARCH_PAGE) or []
+            next_offset = offset + SEARCH_PAGE if len(entries) >= SEARCH_PAGE else None
+        return entries, next_offset
+
+    entries, next_offset = page(query, offset)
+    widened = None
+    if not entries and first_page:
+        # YouTube answers some plain song names with nothing at all ("עכשיו מעונן" reads to it
+        # like a weather question). Saying that a song is wanted brings the results back.
+        widened = query + (" שיר" if re.search(r"[\u0590-\u05FF]", query) else " song")
+        entries, next_offset = page(widened, offset)
+        log.info(f"search: nothing for [{query!r}], {len(entries)} for [{widened!r}]")
     capped = next_offset is not None and next_offset >= SEARCH_LIMIT
     if capped:
         next_offset = None
@@ -189,7 +203,10 @@ def search_songs(query: str, offset=None) -> dict:
 
     # Songs (checkable) first, long videos last
     candidates.sort(key=lambda c: c["lrc_status"] == "none")
-    return {"results": candidates, "next": next_offset, "capped": capped}
+    out = {"results": candidates, "next": next_offset, "capped": capped}
+    if widened and candidates:
+        out["query"] = widened      # further pages must ask for the same thing
+    return out
 
 
 def _check_lrclib(title: str, duration=None, video_id=None) -> str:
@@ -458,7 +475,14 @@ SYNCED_SOURCES = {"youtube_captions", "lrclib", "description_synced"}
 CACHE_VERSION = 2
 
 
-def process_url(url: str, title: str = "", on_stage=None, duration=None):
+def process_url(url: str, title: str = "", on_stage=None, duration=None, hold_auto=False):
+    """Find a song's lyrics → the song data that is cached and sent to the page.
+
+    `hold_auto` is for a caller that can listen to the recording itself (the helper machine):
+    YouTube's automatic captions are then never taken as the lyrics, since their text is
+    poor. They only lend their timing to lyrics a person wrote, and come back under
+    "auto_captions" for the caller to fall back on.
+    """
     t_start = time.time()
 
     def stage(s):
@@ -483,13 +507,17 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None):
         else:
             # Cached with plain lyrics only — try upgrading to synced (LRClib
             # grows over time, and the original fetch may have hit a transient failure)
-            if cached.get("source") not in SYNCED_SOURCES:
+            # Lyrics already timed by the helper machine stay as they are, except its own
+            # transcript by ear, which any written lyrics should replace
+            if cached.get("source") not in SYNCED_SOURCES and \
+                    (cached.get("source") == "ear" or not cached.get("timing")):
                 lrc = _try_lrclib(cached.get("title") or title, duration)
                 if lrc:
                     log.info(f"process: upgraded cached plain→synced [{title[:50]!r}]")
                     cached["segments"] = lrc
                     cached["source"] = "lrclib"
                     cached["synced"] = True
+                    cached.pop("timing", None)
                     # Old translations are aligned to the old segment list
                     cached.pop("translations", None)
                     with open(transcript_path, "w") as f:
@@ -526,6 +554,7 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None):
     stage("lrclib")
     lrc = _try_lrclib(title, duration) if title else None
     meta = info = None
+    timing = auto_captions = None
     if lrc and yt_id:
         # LRClib matched on the title alone. When the uploader printed the lyrics under
         # the video and they are a different text, LRClib found some other song that
@@ -560,7 +589,7 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None):
             segments, source = captions, "youtube_captions"      # hand-made subtitles
         elif desc and (marked or not captions):
             segments, source = desc, "description"
-        elif captions:
+        elif captions and not hold_auto:
             segments, source = captions, "youtube_captions"
         if source == "none" and title:
             stage("plain")
@@ -572,6 +601,12 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None):
                 if plain:
                     segments, source = plain, name
                     break
+        if hold_auto and captions and captions_auto:
+            auto_captions = captions
+            if source not in SYNCED_SOURCES and segments:
+                timed = ytmeta.align_to_captions(segments, captions)
+                if timed:
+                    segments, timing = timed, "captions"
 
     credits = _fetch_credits(title) if title else {}
     if source in ("description", "description_synced") and not _parse_title_artist(title)[1]:
@@ -583,7 +618,7 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None):
     data = {
         "id": vid_id, "title": title, "url": url,
         "segments": segments, "source": source,
-        "synced": source in SYNCED_SOURCES,
+        "synced": source in SYNCED_SOURCES or bool(timing),
         "lyricist":  credits.get("lyricist"),
         "composer":  credits.get("composer"),
         "arranger":  credits.get("arranger"),
@@ -592,9 +627,12 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None):
         "credits_version": 6,
         "v": CACHE_VERSION,
     }
+    if timing:
+        data["timing"] = timing
     with open(transcript_path, "w") as f:
         json.dump(data, f, ensure_ascii=False)
-
+    if auto_captions:
+        data = dict(data, auto_captions=auto_captions)
     return data
 
 

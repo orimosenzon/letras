@@ -7,6 +7,8 @@ __pycache__/
 .env
 letras.log*
 tools/gap_results.json
-tools/.worker_failed.json
-tools/.worker.lock
-tools/listen_worker.log
+# the helper notes songs it could not work out next to the ones it could
+chords/*.failed
+tabs/*.failed
+chords/.*.tmp
+tabs/.*.tmp
