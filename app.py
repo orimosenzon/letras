@@ -121,7 +121,7 @@ def _with_helper(data, url, duration=None):
         data["improving"] = helperq.ask("lyrics", yt_id, urgent=True, info=info)
     if data.get("segments"):
         for kind in ("chords", "tabs"):      # chords first: quicker, and wanted more often
-            if not os.path.exists(os.path.join(LISTENERS[kind]["dir"], f"{yt_id}.json")):
+            if not _up_to_date(kind, yt_id):
                 helperq.ask(kind, yt_id, urgent=False)
     return data
 
@@ -294,21 +294,40 @@ def _whistle_tabs(video_id, audio=None):
     return tabs
 
 
-def _guitar_chords(video_id, audio=None):
+def _guitar_chords(video_id, audio=None, band=None):
     import chords
-    res = chords.chords_from_audio(audio) if audio else \
+    res = chords.chords_from_audio(audio, band) if audio else \
         chords.chords_from_url(f"https://www.youtube.com/watch?v={video_id}")
     if len(res["chords"]) < 4:
         raise RuntimeError("no chords found in this recording")
     return res
 
 
+def _version(module, name):
+    """The current version of a recogniser's results (0 where it cannot even be imported)."""
+    try:
+        return getattr(__import__(module), name)
+    except Exception:
+        return 0
+
+
 LISTENERS = {
     "tabs": {"dir": os.path.join(_HERE, "tabs"), "work": _whistle_tabs, "jobs": {},
+             "version": lambda: _version("whistle", "TABS_VERSION"),
              "can": lambda: os.environ.get("LETRAS_TABS", "1") != "0" and _has("onnxruntime", "numpy")},
     "chords": {"dir": os.path.join(_HERE, "chords"), "work": _guitar_chords, "jobs": {},
+               "version": lambda: _version("chords", "CHORDS_VERSION"),
                "can": lambda: os.environ.get("LETRAS_CHORDS", "1") != "0" and _has("numpy")},
 }
+
+
+def _up_to_date(kind, video_id):
+    """Is there a result for this song, made by the recogniser as it is today?"""
+    try:
+        with open(os.path.join(LISTENERS[kind]["dir"], f"{video_id}.json")) as f:
+            return json.load(f).get("version", 0) >= LISTENERS[kind]["version"]()
+    except (OSError, ValueError):
+        return False
 
 
 def _save_json(folder, name, data):
@@ -321,13 +340,14 @@ def _save_json(folder, name, data):
     return path
 
 
-def listen_and_save(kind, video_id, audio=None):
+def listen_and_save(kind, video_id, audio=None, **more):
     """Work a song out from its audio and save it under chords/ or tabs/; returns the path.
 
     `audio` is the recording when the caller already has it on disk (the helper machine
-    downloads a song once and uses it for chords, tabs and lyrics)."""
+    downloads a song once and uses it for chords, tabs and lyrics). `more` is whatever else
+    the caller prepared (for chords: `band`, the recording without the singer)."""
     spec = LISTENERS[kind]
-    return _save_json(spec["dir"], video_id, spec["work"](video_id, audio))
+    return _save_json(spec["dir"], video_id, spec["work"](video_id, audio, **more))
 
 
 def _listen_job(kind, video_id):
@@ -357,15 +377,22 @@ def _listen_api(kind, video_id):
         return jsonify({"status": "error", "error": "bad video id"}), 400
     path = os.path.join(spec["dir"], f"{video_id}.json")
     if os.path.exists(path):
-        helperq.forget(kind, video_id)
         with open(path) as f:
-            return jsonify({"status": "ready", kind: json.load(f)})
+            have = json.load(f)
+        if have.get("version", 0) >= spec["version"]():
+            helperq.forget(kind, video_id)
+        else:       # worked out by an older, rougher ear: good for now, and redone behind the scenes
+            helperq.ask(kind, video_id, urgent=False)
+        return jsonify({"status": "ready", kind: have})
     job = jobs.get(video_id)
     if job and job["stage"] not in ("done", "error"):
         return jsonify({"status": "working", "elapsed": round(time.time() - job["started_at"])})
     line = helperq.status(kind, video_id)
     if request.method == "POST" and not (line and line["status"] == "failed"):
-        here = not line and bool(spec["can"]()) and time.time() > _blocked_until and \
+        # The helper hears better (it takes the song apart first) and YouTube lets it in;
+        # this server works a song out itself only while the helper is away
+        here = not line and not helperq.helper_online() and bool(spec["can"]()) and \
+            time.time() > _blocked_until and \
             sum(j["stage"] not in ("done", "error") for j in jobs.values()) < 4
         if here:
             jobs[video_id] = {"stage": "queued", "started_at": time.time()}
@@ -436,12 +463,13 @@ def api_helper_result(kind, ident):
 
 @app.route("/api/helper/have")
 def api_helper_have():
-    """Which songs this deployment holds, so the helper can bring what is missing after a restart."""
+    """Which songs this deployment holds (in their current version), so the helper can bring
+    what is missing or outdated after a restart."""
     out = {"boot": helperq.BOOT}
     for kind, spec in LISTENERS.items():
         try:
             out[kind] = sorted(f[:-5] for f in os.listdir(spec["dir"])
-                               if f.endswith(".json") and not f.startswith("."))
+                               if f.endswith(".json") and not f.startswith(".") and _up_to_date(kind, f[:-5]))
         except OSError:
             out[kind] = []
     return jsonify(out)

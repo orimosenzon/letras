@@ -28,7 +28,7 @@ import numpy as np
 SR = 22050
 NFFT, HOP = 8192, 1024          # 370 ms window: semitones stay apart down to the bass
 LOW, HIGH = 33, 96              # A1 .. C7
-CHORDS_VERSION = 1
+CHORDS_VERSION = 2
 
 NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 QUALITIES = ["", "m", "7", "m7"]
@@ -249,13 +249,20 @@ def _key(labels, path, weights):
 
 
 def recognise(sem, beat_times, duration, sharp=9.0, change=2.2, bass_weight=0.5,
-              seventh=0.35, key_pull=0.6):
+              seventh=0.35, key_pull=0.6, fast=0.52, blip=0.75):
     """Chords as [start, duration, root, quality index], and the key."""
-    # half beats: a chord may change between two taps, and the tracker may be tapping offbeat
     b = beat_times
     if len(b) < 8:
         b = np.arange(0, duration, 0.5)
-    half = np.sort(np.concatenate([b, (b[:-1] + b[1:]) / 2]))
+    period = float(np.median(np.diff(b)))
+    if period >= fast:
+        # half beats: a chord may change between two taps, and the tracker may be tapping offbeat
+        half = np.sort(np.concatenate([b, (b[:-1] + b[1:]) / 2]))
+    else:
+        # a quick tap is often the tracker counting a slow song twice over: its taps are
+        # already as fine as chords ever change
+        half = b
+        period *= 2
     edges = np.concatenate([[0.0], half[half > 0.05], [duration]])
     edges = edges[np.concatenate([[True], np.diff(edges) > 0.05])]
     treble, bass, level = _profiles(sem, edges)
@@ -296,7 +303,7 @@ def recognise(sem, beat_times, duration, sharp=9.0, change=2.2, bass_weight=0.5,
     # a chord held for a blink is a passing note, not something to grab: the one before it rings on
     kept = []
     for c in chords:
-        if kept and c[1] - c[0] < 0.3 and kept[-1][3] != len(labels):
+        if kept and c[1] - c[0] < max(0.3, blip * period) - 0.02 and kept[-1][3] != len(labels):
             kept[-1][1] = c[1]
         elif kept and kept[-1][3] == c[3]:
             kept[-1][1] = c[1]
@@ -343,14 +350,19 @@ def chord_name(root, qi):
     return NAMES[root % 12] + QUALITIES[qi]
 
 
-def chords_from_audio(path):
+def chords_from_audio(path, band=None):
+    """`band` is the same recording without the singer and the drums, when somebody has
+    taken it apart (tools/separate.py): the harmony is read off it, undisturbed by the
+    melody. The beat is still taken from the full recording, drums and all."""
     y = load_audio(path)
     duration = len(y) / SR
+    beat_times, bpm = beats(y)
+    if band:
+        y = load_audio(band)
     tune = _tuning(y)
     sem = semitones(y, tune)
-    beat_times, bpm = beats(y)
     chords, tonic, mode = recognise(sem, beat_times, duration)
-    return {"version": CHORDS_VERSION, "engine": "chroma", "tuning": round(tune, 3),
+    return {"version": CHORDS_VERSION, "engine": "chroma+stems" if band else "chroma", "tuning": round(tune, 3),
             "duration": round(duration, 1), "bpm": round(float(bpm), 1),
             "key": [int(tonic), mode], "chords": chords, "fit": fit_capo(chords)}
 

@@ -16,6 +16,10 @@ recording, and a speech model (Whisper) that says which word is sung when:
 Before any of that the full pipeline runs once more from this machine, where YouTube hands
 over the captions it refuses the server; that alone settles many songs.
 
+The model hears best when it is given the singing alone (tools/separate.py takes the band
+out) and only the stretches where somebody sings; with the full recording it still works,
+slower and a little worse.
+
 Needs faster-whisper (and a GPU to be quick); only the helper machine imports this module.
 """
 
@@ -69,14 +73,50 @@ def _script_language(text):
     return best if counts[best] >= 6 and counts[best] / max(letters, 1) > 0.3 else None
 
 
-def hear(audio_path, hint_text="", careful=False, language=None, hotwords=None):
+def sung_spans(vocals_path):
+    """Where in the song somebody sings → [(start, end)], from the separated vocal track.
+
+    A speech model left alone with a long instrumental stretch makes words up, or loses its
+    place and skips the verse after it. Told where the singing is, it listens only there.
+    """
+    import numpy as np
+    import chords
+    y = chords.load_audio(vocals_path)
+    hop = chords.SR // 20                                    # 50 ms
+    n = len(y) // hop
+    if n < 40:
+        return []
+    level = np.sqrt((y[:n * hop].reshape(n, hop) ** 2).mean(axis=1))
+    loud = np.percentile(level, 95)
+    if loud < 1e-3:
+        return []                                            # an instrumental
+    on = level > 0.07 * loud
+    spans, start = [], None
+    for i, a in enumerate(np.append(on, False)):
+        if a and start is None:
+            start = i
+        elif not a and start is not None:
+            spans.append([start / 20, i / 20])
+            start = None
+    merged = []
+    for a, b in spans:                                       # a breath is not a break
+        if merged and a - merged[-1][1] < 2.0:
+            merged[-1][1] = b
+        else:
+            merged.append([a, b])
+    total = n / 20
+    return [(max(0.0, a - 0.5), min(total, b + 0.5)) for a, b in merged if b - a >= 0.8]
+
+
+def hear(audio_path, hint_text="", careful=False, language=None, hotwords=None, spans=None):
     """The sung words with their times → (segments [{text,start,end,words}], language).
 
     `hint_text` is whatever is known about the song (its lyrics, or at least its title): when
     its script names the language, the model is spared guessing it from the opening bars,
     which are often instrumental and send it astray. Hebrew has its own models.
     `careful` is for writing lyrics down rather than only timing them. `hotwords` are words
-    the model should expect (the song's name: the hook is usually in it).
+    the model should expect (the song's name: the hook is usually in it). `spans` are the
+    stretches to listen to (see sung_spans); the rest of the recording is skipped.
     """
     language = language or _script_language(hint_text)
     hebrew = language == "he"
@@ -86,9 +126,10 @@ def hear(audio_path, hint_text="", careful=False, language=None, hotwords=None):
     found, info, name = _transcribe(name, audio_path, MODEL_HE if hebrew else MODEL_ANY,
                                     language=language, word_timestamps=True, vad_filter=False,
                                     beam_size=5, condition_on_previous_text=False,
-                                    language_detection_segments=4, hotwords=hotwords or None)
+                                    language_detection_segments=4, hotwords=hotwords or None,
+                                    clip_timestamps=[t for span in spans for t in span] if spans else "0")
     if not hebrew and info.language == "he" and info.language_probability > 0.8:
-        return hear(audio_path, hint_text, careful, language="he", hotwords=hotwords)   # the Hebrew model hears it better
+        return hear(audio_path, hint_text, careful, language="he", hotwords=hotwords, spans=spans)   # the Hebrew model hears it better
     segments = []
     for s in found:
         words = [{"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3),
@@ -142,6 +183,12 @@ def _trustworthy(segments):
     return out
 
 
+def _wordless(text):
+    """'אההההה', 'ליי ליי ליי', 'oh oh oh': a voice used as an instrument, not words."""
+    letters = {c for c in text.lower() if c.isalpha()}
+    return len(letters) <= 2
+
+
 def lines_from_hearing(segments):
     """Break the model's long segments into lines the way they are sung: at pauses and commas."""
     lines = []
@@ -159,7 +206,7 @@ def lines_from_hearing(segments):
     for i, ws in enumerate(lines):
         text = " ".join(w["word"] for w in ws)
         text = re.sub(r"[.,،;:]+$", "", text).strip()
-        if not text:
+        if not text or _wordless(text):
             continue
         words = [{"word": w["word"], "start": w["start"], "end": w["end"]} for w in ws]
         words[-1]["word"] = re.sub(r"[.,،;:]+$", "", words[-1]["word"]) or words[-1]["word"]
@@ -173,11 +220,12 @@ def lines_from_hearing(segments):
     return out
 
 
-def improve(url, title="", duration=None, audio=None):
+def improve(url, title="", duration=None, audio=None, vocals=None):
     """Everything this machine can do for a song's lyrics → the song data, as the site caches it.
 
-    `audio` returns the path of the recording when the caller keeps one (it is only called
-    if the recording is needed). Raises RuntimeError when the result would be no better than
+    `audio` returns the path of the recording when the caller keeps one, and `vocals` the
+    path of its singing alone (or None when it could not be separated); both are only called
+    if the recording is needed. Raises RuntimeError when the result would be no better than
     what the site already has.
     """
     import transcriber
@@ -203,24 +251,50 @@ def improve(url, title="", duration=None, audio=None):
     # Written lyrics say what language is sung, even in Latin letters
     language = data.get("lang") if plain and data.get("lang") != "en" else None
     song, artist = transcriber._parse_title_artist(data.get("title") or title)
-    hot = None if plain else transcriber._strip_junk(" ".join(x for x in (song, artist) if x))[:120]
-    if audio:
-        heard, lang = hear(audio(), hint, careful=not plain, language=language, hotwords=hot)
-    else:
-        with tempfile.TemporaryDirectory() as folder:
-            heard, lang = hear(chords.download_audio(url, folder), hint, careful=not plain, language=language, hotwords=hot)
-    heard_words = sum(len(s["words"]) for s in heard)
 
-    if plain:
-        timed = ytmeta.align_to_captions(plain, heard) if heard_words >= 10 else None
-        if not timed:
-            raise RuntimeError("the lyrics found for this song do not match what is sung, "
-                               "so they could not be timed")
-        data.update(segments=timed, synced=True, timing="ear")
-        return data
+    # The hook is usually in the song's name, so the model is told to expect it. Only a
+    # clean, short name: an artist's name or a long untidy title gets "heard" in every
+    # wordless stretch
+    hot = transcriber._strip_junk(song) if not plain and artist and len(song.split()) <= 5 else None
+
+    with tempfile.TemporaryDirectory() as folder:
+        voice = vocals() if vocals else None
+        spans = sung_spans(voice) if voice else None
+        if voice and not spans:
+            raise RuntimeError("nobody sings in this recording")
+        full = lambda: audio() if audio else chords.download_audio(url, folder)
+        # With the band out of the way the quick model hears as well as the careful one
+        # (measured on Hebrew songs: 68% against 69% of the words), in a third of the time
+        heard, lang = hear(voice or full(), hint, careful=not plain and not voice, language=language,
+                           hotwords=hot, spans=spans)
+        if plain:
+            share = {}
+            words = lambda h: sum(len(s["words"]) for s in h)
+            timed = ytmeta.align_to_captions(plain, heard, report=share) if words(heard) >= 10 else None
+            if not timed and voice:
+                # Some singing comes apart badly (a choir, a vocal group) and is clearer left
+                # in the full recording: one more listen before giving up on written lyrics
+                again, _ = hear(full(), hint, language=language)
+                first = share.get("words", 0)
+                timed = ytmeta.align_to_captions(plain, again, report=share) if words(again) >= 10 else None
+                share["words"] = max(first, share.get("words", 0))
+            if timed:
+                data.update(segments=timed, synced=True, timing="ear")
+                return data
+            mismatch = RuntimeError("the lyrics found for this song do not match what is sung, "
+                                    "so they could not be timed")
+            # Written lyrics give way to this machine's hearing only when they are plainly
+            # another song's: hardly a word in common, in the same script (romanised or
+            # translated lyrics are still the song's lyrics, and somebody wrote them)
+            heard_text = " ".join(w["word"] for s in heard for w in s["words"])
+            if share.get("words", 1) >= 0.12 or _script_language(hint) != _script_language(heard_text):
+                raise mismatch
+            log.info(f"lyrics from {data.get('source')} are not what is sung; writing down what is [{title[:50]!r}]")
 
     lines = lines_from_hearing(heard)
     if sum(len(s["words"]) for s in lines) < 25 or len(lines) < 6:
+        if plain:
+            raise mismatch
         if auto and len(auto) >= 6:     # YouTube's own captions heard more than this model did
             data.update(segments=auto, source="youtube_captions", synced=True)
             return data

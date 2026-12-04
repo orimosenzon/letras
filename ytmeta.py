@@ -705,13 +705,81 @@ def same_song(segments_a, segments_b):
     return len(a & b) / min(len(a), len(b)) >= 0.5
 
 
-def align_to_captions(lyric_segments, caption_segments):
-    """Give description lyrics the caption track's timing. Returns segments or None.
+def _close(a, b):
+    """One letter apart (a slip of the ear, a missing prefix): 'ואמי'/'ואימי', 'מילים'/'נילים'."""
+    if len(a) < 4 or len(b) < 4 or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i:] == b[i + 1:]
 
-    The description has the right words and the captions have the right times (auto
-    captions mishear plenty). Both word sequences are matched; every lyric word that was
-    recognised takes its caption time and the rest are interpolated. None when too little
-    matches to trust — the text is then not what is being sung.
+
+def _match_words(written, heard):
+    """Pair the words of the written lyrics with the words a machine heard → [(i, j)], in order.
+
+    The best pairing overall, not the longest stretch first: a song repeats itself, and a
+    line misheard where it is sung must not be pinned to its twin two verses later at the
+    price of everything in between. Words in a row count for more than the same words
+    scattered, and a word one letter off still counts for something.
+    """
+    n, m = len(written), len(heard)
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    if np is None or n * m > 1_500_000:
+        sm = difflib.SequenceMatcher(None, written, heard, autojunk=False)
+        return [(a + k, b + k) for a, b, size in sm.get_matching_blocks() for k in range(size)]
+    EXACT, CLOSE, RUN = 1.0, 0.6, 0.3
+    names = sorted(set(heard))
+    place = {w: k for k, w in enumerate(names)}
+    where = np.array([place[w] for w in heard], dtype=int)
+    rows = {}       # a written word → how well it fits each heard word
+    for w in set(written):
+        fit = np.array([EXACT if w == h else CLOSE if _close(w, h) else 0.0 for h in names])
+        rows[w] = fit[where]
+    none = -1e9
+    S = np.zeros((n + 1, m + 1))                # the best score using written[:i], heard[:j]
+    M = np.full((n + 1, m + 1), none)           # ...when written[i-1] is paired with heard[j-1]
+    for i in range(1, n + 1):
+        fit = rows[written[i - 1]]
+        M[i, 1:] = np.where(fit > 0, fit + np.maximum(S[i - 1, :-1], M[i - 1, :-1] + RUN), none)
+        S[i, 1:] = np.maximum.accumulate(np.maximum(S[i - 1, 1:], M[i, 1:]))
+    pairs, i, j, paired = [], n, m, False
+    while i > 0 and j > 0:
+        if paired:
+            pairs.append((i - 1, j - 1))
+            fit = rows[written[i - 1]][j - 1]
+            paired = M[i - 1, j - 1] > none / 2 and abs(M[i, j] - (fit + M[i - 1, j - 1] + RUN)) < 1e-9 \
+                and M[i - 1, j - 1] + RUN >= S[i - 1, j - 1]
+            i, j = i - 1, j - 1
+        elif S[i, j] == S[i, j - 1]:
+            j -= 1              # the earliest place a line is sung is where it is read
+        elif S[i, j] == S[i - 1, j]:
+            i -= 1
+        else:
+            paired = True
+    return pairs[::-1]
+
+
+def align_to_captions(lyric_segments, caption_segments, min_words=0.25, min_lines=0.35, report=None):
+    """Give written lyrics the timing of what a machine heard (a caption track, or a speech
+    model's transcript). Returns segments or None.
+
+    The lyrics have the right words and the machine has the right times (it mishears
+    plenty). Both word sequences are matched; every lyric word that was recognised takes its
+    time and the rest are interpolated. None when too little matches to trust: the text is
+    then not what is being sung.
+
+    How little is too little was measured on Hebrew songs: what a machine hears of a song
+    matches at most 13% of the words of some OTHER song, and at least 35% of its own, even
+    when the singing is hard to make out. `report`, a dict, is filled with the shares found
+    ("words", "lines").
     """
     cap = []    # (normalised word, time)
     for seg in caption_segments:
@@ -732,17 +800,17 @@ def align_to_captions(lyric_segments, caption_segments):
     if len(cap) < 10 or len(lyr) < 10:
         return None
 
-    sm = difflib.SequenceMatcher(None, [w for w, _, _ in lyr], [w for w, _ in cap], autojunk=False)
     times = {}  # (line, word) → time
-    for a, b, n in sm.get_matching_blocks():
-        for k in range(n):
-            _, li, wi = lyr[a + k]
-            times[(li, wi)] = cap[b + k][1]
+    for a, b in _match_words([w for w, _, _ in lyr], [w for w, _ in cap]):
+        _, li, wi = lyr[a]
+        times[(li, wi)] = cap[b][1]
     matched_lines = {li for li, _ in times}
     word_cov = len(times) / len(lyr)
     line_cov = len(matched_lines) / len(lyric_segments)
     log.info(f"align: {word_cov:.0%} of words, {line_cov:.0%} of lines matched")
-    if word_cov < 0.45 or line_cov < 0.6:
+    if report is not None:
+        report.update(words=word_cov, lines=line_cov)
+    if word_cov < min_words or line_cov < min_lines:
         return None
 
     # A flat, time-ordered list of every word; unmatched ones are filled in between neighbours

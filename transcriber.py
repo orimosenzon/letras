@@ -8,6 +8,8 @@
 import os
 import re
 import html
+import html.parser
+import difflib
 import json
 import hashlib
 import logging
@@ -594,7 +596,7 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None, hold_au
         if source == "none" and title:
             stage("plain")
             for name, fn in (("lrclib_plain", lambda: _try_lrclib_plain(title, duration)),
-                             ("genius", lambda: _try_genius(title)),
+                             ("genius", lambda: _try_genius(title, (meta or info or {}).get("channel") or "")),
                              ("lyrics_ovh", lambda: _try_lyrics_ovh(title))):
                 plain = fn()
                 log.info(f"pipeline {name}={'found' if plain else 'miss'} [{title[:50]!r}]")
@@ -659,42 +661,163 @@ def _song_artist_attempts(title: str):
     return uniq
 
 
-def _try_genius(title: str) -> list:
-    """Fetch plain lyrics from Genius API. Requires GENIUS_TOKEN env var."""
-    token = os.environ.get("GENIUS_TOKEN")
-    if not token:
-        log.info("genius skipped: GENIUS_TOKEN not set")
+class _GeniusPage(html.parser.HTMLParser):
+    """The lyrics out of a Genius song page: the text of its lyrics containers, a line per
+    <br>, without the header Genius puts inside the first one."""
+
+    _VOID = {"br", "img", "input", "hr", "meta", "link", "source", "wbr", "path"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth = 0          # how deep inside a lyrics container
+        self.skip = 0           # how deep inside a part of it that is not lyrics
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if not self.depth:
+            if attrs.get("data-lyrics-container") == "true":
+                self.depth = 1
+                self.text.append("\n")
+            return
+        if tag == "br":
+            if not self.skip:
+                self.text.append("\n")
+            return
+        if tag in self._VOID:
+            return
+        self.depth += 1
+        if self.skip or attrs.get("data-exclude-from-selection") == "true":
+            self.skip += 1
+
+    def handle_startendtag(self, tag, attrs):
+        if self.depth and tag == "br" and not self.skip:
+            self.text.append("\n")
+
+    def handle_endtag(self, tag):
+        if not self.depth or tag in self._VOID:
+            return
+        self.depth -= 1
+        if self.skip:
+            self.skip -= 1
+
+    def handle_data(self, data):
+        if self.depth and not self.skip:
+            self.text.append(data)
+
+
+_GENIUS_UA = {"User-Agent": "LetrasApp/1.0"}
+_genius_off_until = 0.0     # Genius turns some networks away; no point asking again for a while
+_GENIUS_SECTION = re.compile(r"^\s*[\[［].{0,60}[\]］]\s*$")
+_GENIUS_NOT_A_SONG = re.compile(r"\b(translations?|traducci[oó]n|übersetzung|annotated|tracklist|"
+                                r"romanized|instrumental|remix)\b|תרגום", re.IGNORECASE)
+
+
+def _match_key(s: str) -> list:
+    """Words of a name, ready to compare: no punctuation, no niqqud, lower case."""
+    s = re.sub(r"[֑-ׇ]", "", s or "").lower()
+    return re.sub(r"[^\w\s]|_", " ", s).split()
+
+
+def _names_in(part: str, haystack: list) -> bool:
+    """Is this name (a song's or an artist's) spelled out, in order, inside the words of a
+    video's title? A letter of difference per word is let through (קליינשטיין / קלינשטיין)."""
+    words = _match_key(part)
+    if not words or len(words) > len(haystack):
+        return False
+    same = lambda a, b: a == b or (min(len(a), len(b)) >= 4 and
+                                   difflib.SequenceMatcher(None, a, b).ratio() >= 0.85)
+    return any(all(same(w, haystack[i + k]) for k, w in enumerate(words))
+               for i in range(len(haystack) - len(words) + 1))
+
+
+def _genius_pick(hits: list, title: str, about: str = ""):
+    """The search hit that is this video's song, or None. Genius names Hebrew songs twice,
+    'Achshav Meunan - עכשיו מעונן' by 'Aviv Geffen - אביב גפן'; either spelling counts. The
+    song's name must be in the video's title, and the artist's in the title or the channel:
+    a name alone is shared by too many songs."""
+    in_title = _match_key(title)
+    anywhere = in_title + _match_key(about)
+    best = None
+    for h in hits:
+        r = h.get("result") or {}
+        name, artist = r.get("title") or "", (r.get("primary_artist") or {}).get("name") or ""
+        if r.get("instrumental") or r.get("lyrics_state") != "complete" or not r.get("url"):
+            continue
+        if _GENIUS_NOT_A_SONG.search(name) and not _GENIUS_NOT_A_SONG.search(title):
+            continue
+        if artist.lower().startswith("genius "):        # Genius's own translation pages
+            continue
+        split = lambda s: [p for p in re.split(r"\s+[-–—/]\s+", re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", s)) if p.strip()]
+        names = [p for p in split(name) if _names_in(p, in_title)]
+        if not names or not any(_names_in(p, anywhere) for p in split(artist)):
+            continue
+        score = max(len(_match_key(p)) for p in names)      # the longest name that fits
+        if best is None or score > best[0]:
+            best = (score, r)
+    return best[1] if best else None
+
+
+def _genius_lyrics(page_url: str):
+    req = urllib.request.Request(page_url, headers=_GENIUS_UA)
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        page = resp.read().decode("utf-8", "replace")
+    parser = _GeniusPage()
+    parser.feed(page)
+    lines, gap = [], False
+    for line in "".join(parser.text).split("\n"):
+        line = _norm_ws(line)
+        if not line or _GENIUS_SECTION.match(line):     # "[Chorus]", "[בית ראשון]"
+            gap = True
+            continue
+        lines.append(("\n" if gap and lines else "") + line)
+        gap = False
+    return _plain_segments("\n".join(lines))
+
+
+def _try_genius(title: str, about: str = "") -> list:
+    """Plain lyrics from Genius, through the search its own site uses (no key needed).
+
+    `about` is whatever else is known of the video (its channel): the artist's name is
+    often there and not in the title.
+    """
+    song, artist = _parse_title_artist(title)
+    cleaned = _strip_junk(_norm_ws(re.sub(r'[\(\)\[\]|]', ' ', re.sub(r'\s*[\(\[][^\)\]]*[\)\]]', '', title))))
+    queries = [_norm_ws(f"{_strip_junk(song)} {_strip_junk(artist)}") if artist else None,
+               cleaned.replace(" - ", " "), _strip_junk(song)]
+    # A title in two scripts ('Ha Kol Ober Jabibi - Layla  הכל עובר חביבי  הלילה') finds
+    # nothing whole; each script on its own does
+    queries[1:1] = [_strip_junk(run) for run in _script_runs(cleaned.replace(" - ", " "))]
+    global _genius_off_until
+    if time.time() < _genius_off_until:
         return None
+    seen, started = set(), time.time()
     try:
-        import lyricsgenius
-        genius = lyricsgenius.Genius(
-            token,
-            skip_non_songs=True,
-            excluded_terms=["(Remix)", "(Live)", "(Acoustic)", "(Instrumental)"],
-            remove_section_headers=True,
-            verbose=False,
-            timeout=10,
-        )
-        for song_title, artist in _song_artist_attempts(title)[:3]:
+        for q in queries:
+            # A song is waiting on this: twelve seconds in all, however slow Genius is today
+            if not q or q.lower() in seen or len(seen) >= 4 or time.time() - started > 12:
+                continue
+            seen.add(q.lower())
             t0 = time.time()
-            try:
-                song = genius.search_song(song_title, artist or "")
-            except Exception as e:
-                log.warning(f"genius query failed [{song_title!r}/{artist!r}]: {e}")
+            url = "https://genius.com/api/search/song?" + urllib.parse.urlencode({"q": q[:120], "per_page": 8})
+            with urllib.request.urlopen(urllib.request.Request(url, headers=_GENIUS_UA), timeout=6) as resp:
+                found = json.loads(resp.read())
+            hits = [h for s in (found.get("response") or {}).get("sections") or [] for h in s.get("hits") or []]
+            pick = _genius_pick(hits, title, about)
+            log.debug(f"genius {time.time()-t0:.1f}s [{q!r}] {len(hits)} hits, "
+                      f"{'picked ' + pick['url'] if pick else 'none fits'}")
+            if not pick:
                 continue
-            log.debug(f"genius {time.time()-t0:.1f}s [{song_title!r}/{artist!r}] "
-                      f"{'hit' if song and song.lyrics else 'miss'}")
-            if not song or not song.lyrics:
-                continue
-            lines = [l.strip() for l in song.lyrics.split("\n") if l.strip()]
-            # Genius prepends title in first line like "Song Title Lyrics\n" — skip it
-            if lines and lines[0].lower().endswith("lyrics"):
-                lines = lines[1:]
-            if lines:
-                log.info(f"using genius lyrics ({len(lines)} lines) [{title[:50]!r}]")
-                return [{"text": line, "start": None, "end": None, "words": []} for line in lines]
+            segs = _genius_lyrics(pick["url"])
+            if len(segs) >= 4:
+                log.info(f"using genius lyrics ({len(segs)} lines, {pick['url']}) [{title[:50]!r}]")
+                return segs
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 429):
+            _genius_off_until = time.time() + 3600
+        log.warning(f"genius refused ({e.code}) [{title[:50]!r}]")
     except Exception as e:
-        log.warning(f"genius fetch failed [{title[:50]!r}]: {e}")
+        log.warning(f"genius failed [{title[:50]!r}]: {str(e)[:120]}")
     return None
 
 

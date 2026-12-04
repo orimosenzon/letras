@@ -26,8 +26,17 @@ deployment starts with them even while this machine is off.
 
 Files, all outside the repository:
     ~/.config/letras/helper_key     the private signing key (the site holds helper_key.pub)
-    ~/.config/letras/env            optional KEY=VALUE lines (YOUTUBE_API_KEY, GENIUS_TOKEN)
+    ~/.config/letras/env            optional KEY=VALUE lines (YOUTUBE_API_KEY)
     ~/.local/share/letras-helper/   lyrics/ results, audio/ (kept two hours), static/ cache, helper.log
+
+Optional, and worth having: an environment that can take a song apart into singing and band
+(tools/separate.py). Lyrics are heard better and quicker from the singing alone, and chords
+are read cleaner off the band. Without it everything still works, from the full recording.
+
+    python3 -m venv ~/.local/share/letras-helper/sep-venv
+    ~/.local/share/letras-helper/sep-venv/bin/pip install torch torchaudio \
+        --index-url https://download.pytorch.org/whl/cu126     # the build an older card still runs
+    ~/.local/share/letras-helper/sep-venv/bin/pip install demucs soundfile
 """
 
 import base64
@@ -122,13 +131,24 @@ def stored_path(kind, ident):
     return os.path.join(REPO, kind, f"{ident}.json")
 
 
+def current_version(kind):
+    if kind == "chords":
+        import chords
+        return chords.CHORDS_VERSION
+    import whistle
+    return whistle.TABS_VERSION
+
+
 def stored(kind, ident):
     """A result this machine already has: the data, {"error": ...} for a recent failure, or None."""
     path = stored_path(kind, ident)
     fail = path[:-5] + ".failed"
     if os.path.exists(path):
         with open(path) as f:
-            return json.load(f)
+            have = json.load(f)
+        if kind == "lyrics" or have.get("version", 0) >= current_version(kind):
+            return have
+        return None     # made by an older recogniser: worth doing again
     if os.path.exists(fail) and time.time() - os.path.getmtime(fail) < RETRY_FAILED_AFTER:
         with open(fail) as f:
             return {"error": f.read().strip() or "could not work this song out"}
@@ -144,6 +164,30 @@ def audio_file(ident):
     if have:
         return os.path.join(folder, have[0])
     return chords.download_audio(f"https://www.youtube.com/watch?v={ident}", folder)
+
+
+SEPARATOR = os.path.join(HOME, "sep-venv", "bin", "python")     # see the notes at the top
+
+
+def stems(ident):
+    """The song taken apart → {"vocals": path, "band": path}, or None when this machine cannot
+    (no separator installed, or the graphics card is busy). Kept next to the audio."""
+    folder = os.path.join(HOME, "audio", ident)
+    out = {name: os.path.join(folder, f"{name}.flac") for name in ("vocals", "band")}
+    if all(os.path.exists(p) for p in out.values()):
+        return out
+    if not os.path.exists(SEPARATOR):
+        return None
+    try:
+        r = subprocess.run([SEPARATOR, os.path.join(HERE, "separate.py"), audio_file(ident), folder],
+                           capture_output=True, text=True, timeout=400)
+    except subprocess.TimeoutExpired:
+        log(f"{ident}: taking the song apart took too long")
+        return None
+    if r.returncode:
+        log(f"{ident}: could not take the song apart:", (r.stderr.strip().split("\n") or [""])[-1][:160])
+        return None
+    return out
 
 
 def sweep_audio():
@@ -165,10 +209,14 @@ def run_job(kind, ident, info):
             import lyrics_ear
             url = info.get("url") or f"https://www.youtube.com/watch?v={ident}"
             data = lyrics_ear.improve(url, info.get("title") or "", info.get("duration"),
-                                      audio=lambda: audio_file(ident))
+                                      audio=lambda: audio_file(ident),
+                                      vocals=lambda: (stems(ident) or {}).get("vocals"))
             with open(path + ".tmp", "w") as f:
                 json.dump(data, f, ensure_ascii=False)
             os.replace(path + ".tmp", path)
+        elif kind == "chords":
+            from app import listen_and_save
+            listen_and_save(kind, ident, audio_file(ident), band=(stems(ident) or {}).get("band"))
         else:
             from app import listen_and_save
             listen_and_save(kind, ident, audio_file(ident))
@@ -324,7 +372,9 @@ def main():
         if to_sync:
             for kind, ident in to_sync[:20]:
                 try:
-                    hand_in(kind, ident, stored(kind, ident))
+                    have = stored(kind, ident)
+                    if have and not have.get("error"):      # not one that is itself waiting to be redone
+                        hand_in(kind, ident, have)
                 except Exception as e:
                     log(f"sync {kind}/{ident} failed: {e}")
             to_sync = to_sync[20:]
