@@ -231,6 +231,7 @@ def improve(url, title="", duration=None, audio=None, vocals=None):
     import transcriber
     import ytmeta
     import chords
+    import helperq
 
     if not duration:
         # The length tells this recording from other songs of the same name; never go without it
@@ -243,6 +244,7 @@ def improve(url, title="", duration=None, audio=None, vocals=None):
     data = transcriber.process_url(url, title, duration=duration, hold_auto=True)
     auto = data.pop("auto_captions", None)
     data["by"] = "helper"
+    data["helper_version"] = helperq.LYRICS_VERSION
     if data.get("synced") and data.get("segments"):
         return data
 

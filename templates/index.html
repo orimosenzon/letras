@@ -2214,6 +2214,7 @@
       anchors = isEstimated ? loadAnchors(videoId, data.anchors) : [];
       currentSongTitle = data.title || song.title || '';
       currentLyricsSource = data.source || '';
+      currentHelperVersion = data.helper_version || 0;
       document.getElementById('song-title').textContent = currentSongTitle;
       document.title = currentSongTitle ? currentSongTitle + ' — Letras' : 'Letras';
       renderCredits(data);
@@ -2259,6 +2260,7 @@
       if (gen !== loadGen) return;
       if (r.status === 'queued') {
         if (r.helper !== 'online') {
+          if (had && isSynced) { workCard(host(), null); return again(15000); }   // good enough to sing along; better can wait
           workCard(host(), { state: 'idle',
             title: had ? 'These lyrics have no exact timing yet' : 'No written lyrics for this song yet',
             detail: (had ? 'A computer that listens to the recording will time them'
@@ -2270,8 +2272,9 @@
         const none = document.getElementById('no-lyrics');
         if (none) none.classList.add('waiting');
         workCard(host(), {
-          title: had ? 'Timing these lyrics to the recording…' : 'Writing the lyrics down by ear…',
+          title: had && isSynced ? 'Improving these lyrics…' : had ? 'Timing these lyrics to the recording…' : 'Writing the lyrics down by ear…',
           detail: !working ? (r.ahead > 0 ? 'In line: ' + r.ahead + (r.ahead === 1 ? ' song' : ' songs') + ' ahead of this one' : 'Starting in a moment')
+                : had && isSynced ? 'These were worked out by ear a while ago. A computer is listening again, and now it hears better.'
                 : had ? 'Listening for when each line is sung. The highlight will follow the singing when this is done.'
                       : 'Nobody has written them down, so a computer is listening to the recording. This takes a minute or two.',
           eta: working ? 70 : 0,       // taking the song apart, then listening to the singing
@@ -2293,13 +2296,15 @@
         return;
       }
       if (gen !== loadGen || !data || data.error) return;
-      const better = (data.synced && !isSynced) || (data.segments || []).length > segments.length;
+      const redone = (data.helper_version || 0) > currentHelperVersion && isSynced;
+      const better = (data.synced && !isSynced) || (data.segments || []).length > segments.length || redone;
       if (better) {
         const lang = document.getElementById('translate-select').value;
         applySongData(data, song, videoId);
         if (segments.length) addRecent(videoId, currentSongTitle, song.duration);
-        workCard(host(), { state: 'done', title: had ? 'The lyrics now follow the singing' : 'Lyrics written down by ear',
-                           detail: had ? '' : 'A computer wrote these by listening, so expect some wrong words.' });
+        workCard(host(), redone ? { state: 'done', title: 'These lyrics were just improved', detail: '' }
+          : { state: 'done', title: had ? 'The lyrics now follow the singing' : 'Lyrics written down by ear',
+              detail: had ? '' : 'A computer wrote these by listening, so expect some wrong words.' });
         setTimeout(() => { if (gen === loadGen) workCard(host(), null); }, 7000);
         if (lang && segments.length) {
           document.getElementById('translate-select').value = lang;
@@ -2349,6 +2354,7 @@
 
     var loadStartedAt = 0;
     var currentLyricsSource = '';
+    var currentHelperVersion = 0;
 
     // The search for lyrics, as a card above the placeholder lines: which source is being
     // asked right now, and a bar that fills by the time the whole search usually takes.

@@ -115,7 +115,10 @@ def _with_helper(data, url, duration=None):
     if not yt_id or not _ID.fullmatch(yt_id):
         return data
     data = dict(data)
-    if not data.get("synced") and data.get("by") != "helper":
+    # What the helper worked out by ear before it learned to do better is worth another go
+    outdated = data.get("by") == "helper" and "ear" in (data.get("source"), data.get("timing")) and \
+        data.get("helper_version", 1) < helperq.LYRICS_VERSION
+    if (not data.get("synced") and data.get("by") != "helper") or outdated:
         info = {"url": url, "title": data.get("title") or "", "source": data.get("source"),
                 "duration": duration}
         data["improving"] = helperq.ask("lyrics", yt_id, urgent=True, info=info)

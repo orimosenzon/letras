@@ -132,6 +132,9 @@ def stored_path(kind, ident):
 
 
 def current_version(kind):
+    if kind == "lyrics":
+        import helperq
+        return helperq.LYRICS_VERSION
     if kind == "chords":
         import chords
         return chords.CHORDS_VERSION
@@ -146,7 +149,8 @@ def stored(kind, ident):
     if os.path.exists(path):
         with open(path) as f:
             have = json.load(f)
-        if kind == "lyrics" or have.get("version", 0) >= current_version(kind):
+        mark = "helper_version" if kind == "lyrics" else "version"
+        if have.get(mark, 1 if kind == "lyrics" else 0) >= current_version(kind):
             return have
         return None     # made by an older recogniser: worth doing again
     if os.path.exists(fail) and time.time() - os.path.getmtime(fail) < RETRY_FAILED_AFTER:

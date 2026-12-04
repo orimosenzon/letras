@@ -26,6 +26,9 @@ import time
 import uuid
 
 KINDS = ("chords", "tabs", "lyrics")
+# How well the helper does lyrics, as a number in each result ("helper_version"). When the
+# helper learns to do better this goes up, and results it made before are asked for again.
+LYRICS_VERSION = 2
 BOOT = uuid.uuid4().hex[:12]        # changes with every restart; the helper watches it
 ONLINE_WITHIN = 75                  # the helper asks at least every half minute
 WATCHED_WITHIN = 30                 # a page that waits asks every couple of seconds
