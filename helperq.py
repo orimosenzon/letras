@@ -29,7 +29,7 @@ KINDS = ("chords", "tabs", "lyrics")
 BOOT = uuid.uuid4().hex[:12]        # changes with every restart; the helper watches it
 ONLINE_WITHIN = 75                  # the helper asks at least every half minute
 WATCHED_WITHIN = 30                 # a page that waits asks every couple of seconds
-RETAKE_AFTER = 300                  # a job handed out and never answered goes out again
+RETAKE_AFTER = 900                  # the helper gives a song 15 minutes at most; after that it goes out again
 FAILED_FOR = 6 * 3600               # a song the helper could not do is not asked again for a while
 MAX_URGENT, MAX_BACKGROUND = 80, 400
 
@@ -70,8 +70,16 @@ def poll_message(ts) -> str:
     return f"jobs/{ts}"
 
 
+def _online(now) -> bool:
+    """Has the helper asked for work lately, or is it busy with a song right now? (While it
+    works on one it does not ask, and a careful listen can take minutes.)"""
+    return now - _seen < ONLINE_WITHIN or \
+        any(j["taken"] and now - j["taken"] < RETAKE_AFTER for j in _jobs.values())
+
+
 def helper_online() -> bool:
-    return time.time() - _seen < ONLINE_WITHIN
+    with _lock:
+        return _online(time.time())
 
 
 def ask(kind, ident, urgent=True, info=None) -> bool:
@@ -182,7 +190,7 @@ def status(kind, ident):
         return {
             "status": "queued",
             "urgent": job["urgent"],
-            "helper": "online" if now - _seen < ONLINE_WITHIN else "offline",
+            "helper": "online" if _online(now) else "offline",
             "waiting": round(now - job["asked"]),
             "working": round(now - taken) if taken else None,
             "ahead": ahead,
@@ -195,7 +203,7 @@ def overview():
     with _lock:
         return {
             "boot": BOOT,
-            "helper": "online" if now - _seen < ONLINE_WITHIN else "offline",
+            "helper": "online" if _online(now) else "offline",
             "helper_seen": round(now - _seen) if _seen else None,
             "waiting": [{"kind": k, "id": i, "urgent": j["urgent"], "for": round(now - j["asked"]),
                          "taken": bool(j["taken"])} for (k, i), j in _jobs.items()],

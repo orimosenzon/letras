@@ -2273,8 +2273,8 @@
           title: had ? 'Timing these lyrics to the recording…' : 'Writing the lyrics down by ear…',
           detail: !working ? (r.ahead > 0 ? 'In line: ' + r.ahead + (r.ahead === 1 ? ' song' : ' songs') + ' ahead of this one' : 'Starting in a moment')
                 : had ? 'Listening for when each line is sung. The highlight will follow the singing when this is done.'
-                      : 'Nobody has written them down, so a computer is listening to the recording. This can take a couple of minutes.',
-          eta: working ? (had ? Math.min(r.typical || 45, 60) : Math.max(r.typical || 45, 90)) : 0,
+                      : 'Nobody has written them down, so a computer is listening to the recording. This takes two or three minutes.',
+          eta: working ? (had ? 40 : 150) : 0,     // timing is quick; writing down by ear is not
           elapsed: r.working || 0 });
         return again(1500);
       }
