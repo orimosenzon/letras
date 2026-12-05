@@ -11,6 +11,9 @@
 A speech model hears the words far better without the band over them, and chords are
 plainer to read without the singer. Runs Demucs (htdemucs), which needs PyTorch, so it
 lives in an environment of its own (see tools/helper.py) and is called as a program.
+
+Without a graphics card this takes longer than the song itself, so it is refused (exit
+status 3) and the caller listens to the whole recording instead; --cpu does it anyway.
 """
 
 import os
@@ -47,8 +50,14 @@ def separate(src, folder, device=None):
         os.replace(tmp, os.path.join(folder, f"{name}.flac"))
 
 
+NO_CARD = 3
+
 if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if a != "--cpu"]
+    if not torch.cuda.is_available() and "--cpu" not in sys.argv:
+        print("no graphics card to work on", file=sys.stderr)
+        sys.exit(NO_CARD)
     try:
-        separate(sys.argv[1], sys.argv[2])
+        separate(args[0], args[1])
     except torch.OutOfMemoryError:
         sys.exit("the graphics card is busy")

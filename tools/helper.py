@@ -175,22 +175,39 @@ SEPARATOR = os.path.join(HOME, "sep-venv", "bin", "python")     # see the notes 
 
 def stems(ident):
     """The song taken apart → {"vocals": path, "band": path}, or None when this machine cannot
-    (no separator installed, or the graphics card is busy). Kept next to the audio."""
+    (no separator installed, no graphics card, or the card is busy). Kept next to the audio.
+
+    A song that could not be taken apart is not tried again by the next job on it, and a
+    machine without its graphics card is asked again only every ten minutes: a driver
+    update leaves the card gone until the computer restarts, and every job would wait."""
     folder = os.path.join(HOME, "audio", ident)
     out = {name: os.path.join(folder, f"{name}.flac") for name in ("vocals", "band")}
     if all(os.path.exists(p) for p in out.values()):
         return out
-    if not os.path.exists(SEPARATOR):
+    gave_up, no_card = os.path.join(folder, "no-stems"), os.path.join(HOME, "no-graphics-card")
+    if not os.path.exists(SEPARATOR) or os.path.exists(gave_up):
         return None
+    if os.path.exists(no_card) and time.time() - os.path.getmtime(no_card) < 600:
+        return None
+    source = audio_file(ident)
+
+    def give_up(*why, marker=gave_up):
+        log(*why)
+        open(marker, "w").close()
+
     try:
-        r = subprocess.run([SEPARATOR, os.path.join(HERE, "separate.py"), audio_file(ident), folder],
-                           capture_output=True, text=True, timeout=400)
+        r = subprocess.run([SEPARATOR, os.path.join(HERE, "separate.py"), source, folder],
+                           capture_output=True, text=True, timeout=240)
     except subprocess.TimeoutExpired:
-        log(f"{ident}: taking the song apart took too long")
-        return None
+        return give_up(f"{ident}: taking the song apart took too long; listening to it whole")
+    if r.returncode == 3:
+        return give_up("no graphics card (after a driver update it returns when the computer restarts);"
+                       " listening to whole recordings meanwhile, slower and less exact", marker=no_card)
     if r.returncode:
-        log(f"{ident}: could not take the song apart:", (r.stderr.strip().split("\n") or [""])[-1][:160])
-        return None
+        return give_up(f"{ident}: could not take the song apart:", (r.stderr.strip().split("\n") or [""])[-1][:160])
+    if os.path.exists(no_card):
+        os.remove(no_card)
+        log("the graphics card is back")
     return out
 
 
