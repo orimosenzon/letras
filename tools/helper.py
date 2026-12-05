@@ -44,6 +44,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -263,7 +264,13 @@ def handle(job):
             # Songs prepared ahead of anyone asking give way to whatever else this computer does
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=JOB_TIMEOUT, cwd=REPO,
                                  preexec_fn=None if job.get("urgent") else (lambda: os.nice(10)))
-            last = (out.stdout.strip().split("\n") or [""])[-1]
+            said = out.stdout.strip().split("\n") or [""]
+            last = said[-1]
+            # What the song's own process had to say (no graphics card, a song that would not
+            # come apart) belongs in the log, or the reason for a slow day stays unseen
+            for line in said[:-1] if last.startswith("{") else said:
+                if re.match(r"\d{4}-\d\d-\d\d \d\d:", line):       # its log() lines, not a library's chatter
+                    print(line, flush=True)
             result = json.loads(last) if last.startswith("{") else \
                 {"error": (out.stderr.strip().split("\n") or ["failed"])[-1][:200]}
         except subprocess.TimeoutExpired:
