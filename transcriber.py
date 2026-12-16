@@ -16,6 +16,9 @@ import logging
 import logging.handlers
 import time
 import threading
+from collections import OrderedDict
+from functools import wraps
+import tempfile
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -42,6 +45,57 @@ if not log.handlers:
 
 def url_id(url: str) -> str:
     return hashlib.md5(url.encode()).hexdigest()[:12]
+
+
+def read_song(path):
+    """A partial file left by an older server is a cache miss."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("segments"), list):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def write_song(path, data):
+    """Readers see either the previous complete song or the new complete song."""
+    tmp = tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(path), delete=False)
+    try:
+        with tmp:
+            json.dump(data, tmp, ensure_ascii=False)
+        os.replace(tmp.name, path)
+    finally:
+        if os.path.exists(tmp.name):
+            os.unlink(tmp.name)
+
+
+def _short_cache(limit, seconds, keep):
+    """Small, time-bounded caches. Network calls never hold the lock."""
+    def decorate(fn):
+        entries = OrderedDict()
+        lock = threading.Lock()
+
+        @wraps(fn)
+        def cached(*args, **kwargs):
+            key = args, tuple(sorted(kwargs.items()))
+            with lock:
+                if key in entries:
+                    expires, result = entries[key]
+                    if expires > time.monotonic():
+                        entries.move_to_end(key)
+                        return result
+                    del entries[key]
+            result = fn(*args, **kwargs)
+            if keep(result):
+                with lock:
+                    entries[key] = (time.monotonic() + seconds, result)
+                    if len(entries) > limit:
+                        entries.popitem(last=False)
+            return result
+        return cached
+    return decorate
 
 
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY")
@@ -130,6 +184,9 @@ def _search_youtube_ytdlp(query: str, offset: int = 0, count: int = 12):
     ydl_opts = {
         "quiet": True,
         "extract_flat": True,
+        "socket_timeout": 8,
+        "retries": 1,
+        "extractor_retries": 1,
         "no_warnings": True,
         "js_runtimes": {"node": {}},
         "playlist_items": f"{offset + 1}-{offset + count}",
@@ -141,6 +198,8 @@ def _search_youtube_ytdlp(query: str, offset: int = 0, count: int = 12):
     except Exception as e:
         log.error(f"youtube search FAILED {time.time()-t0:.1f}s [{query!r}]: {e}")
         return None
+    if not info:
+        return None
     log.info(f"youtube search {time.time()-t0:.1f}s [{query!r}] +{offset} "
              f"{len(info.get('entries') or [])} entries")
     return [{"id": e["id"], "title": e.get("title", "Unknown"), "duration": e.get("duration")}
@@ -151,6 +210,7 @@ SEARCH_PAGE = 12        # results per page
 SEARCH_LIMIT = 120      # deeper pages take too long to be worth offering
 
 
+@_short_cache(128, 300, lambda page: page.get("results"))
 def search_songs(query: str, offset=None) -> dict:
     """Search YouTube → {"results": [...], "next": offset for the following page or None,
     "capped": True when the list stops at SEARCH_LIMIT rather than at YouTube's last result,
@@ -174,18 +234,27 @@ def search_songs(query: str, offset=None) -> dict:
             entries = _search_youtube_api(q) if YOUTUBE_API_KEY else None
             offset = 0
         if entries is None:
-            entries = _search_youtube_ytdlp(q, offset, SEARCH_PAGE) or []
+            entries = _search_youtube_ytdlp(q, offset, SEARCH_PAGE)
+            if entries is None:
+                return None, None
             next_offset = offset + SEARCH_PAGE if len(entries) >= SEARCH_PAGE else None
         return entries, next_offset
 
     entries, next_offset = page(query, offset)
     widened = None
-    if not entries and first_page:
+    if entries == [] and first_page:
         # YouTube answers some plain song names with nothing at all ("עכשיו מעונן" reads to it
         # like a weather question). Saying that a song is wanted brings the results back.
         widened = query + (" שיר" if re.search(r"[\u0590-\u05FF]", query) else " song")
-        entries, next_offset = page(widened, offset)
-        log.info(f"search: nothing for [{query!r}], {len(entries)} for [{widened!r}]")
+        # Don't spend more Data API quota on retries. Keep an artist and a keyword
+        # when an entire phrase has no matches. The UI labels these as related.
+        entries, next_offset = page(widened, 0)
+        words = query.split()
+        if entries == [] and len(words) >= 5:
+            widened = " ".join([*words[:2], words[-1]])
+            entries, next_offset = page(widened, 0)
+    if entries is None:
+        return {"results": [], "next": None, "error": "YouTube search is unavailable. Please try again."}
     capped = next_offset is not None and next_offset >= SEARCH_LIMIT
     if capped:
         next_offset = None
@@ -197,7 +266,7 @@ def search_songs(query: str, offset=None) -> dict:
         candidates.append({
             "title": entry.get("title", "Unknown"),
             "url": f"https://www.youtube.com/watch?v={vid_id}",
-            "thumbnail": f"https://img.youtube.com/vi/{vid_id}/mqdefault.jpg",
+            "thumbnail": f"https://i.ytimg.com/vi/{vid_id}/mqdefault.jpg",
             "duration": duration,
             # Videos longer than 15 min are concerts/compilations, not songs
             "lrc_status": "none" if duration and duration > 900 else "pending",
@@ -211,6 +280,7 @@ def search_songs(query: str, offset=None) -> dict:
     return out
 
 
+@_short_cache(512, 600, lambda status: status in ("synced", "plain"))
 def _check_lrclib(title: str, duration=None, video_id=None) -> str:
     """Check if lyrics are available for this result. Returns 'synced', 'plain', or 'none'.
 
@@ -230,9 +300,37 @@ def _check_lrclib(title: str, duration=None, video_id=None) -> str:
     return "none"
 
 
+VIDEO_ID = re.compile(r"[a-zA-Z0-9_-]{11}")
+
+
 def youtube_id(url: str):
-    m = re.search(r"[?&]v=([\w-]{6,})", url or "")
-    return m.group(1) if m else None
+    """Accept links to individual videos, including mobile and shared links."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or parsed.username is not None:
+        return None
+    host = (parsed.hostname or "").removeprefix("www.")
+    path = parsed.path.strip("/").split("/")
+    if host == "youtu.be" and len(path) == 1:
+        video = path[0]
+    elif host in {"youtube.com", "music.youtube.com", "m.youtube.com", "youtube-nocookie.com"}:
+        if path == ["watch"]:
+            video = urllib.parse.parse_qs(parsed.query).get("v", [""])[0]
+        elif len(path) == 2 and path[0] in {"embed", "shorts", "live", "v"}:
+            video = path[1]
+        else:
+            return None
+    else:
+        return None
+    return video if VIDEO_ID.fullmatch(video) else None
+
+
+def video_url(video_id):
+    return f"https://www.youtube.com/watch?v={video_id}"
 
 
 def _norm_ws(s: str) -> str:
@@ -496,16 +594,14 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None, hold_au
     transcript_path = os.path.join(STATIC_DIR, f"{vid_id}.json")
     yt_id = youtube_id(url)
 
-    if os.path.exists(transcript_path):
-        with open(transcript_path) as f:
-            cached = json.load(f)
+    cached = read_song(transcript_path)
+    if cached:
         # If lyrics were never found, try again (new sources may be available now).
         # Old caption transcripts repeated every line and are rebuilt too.
         stale_captions = cached.get("source") == "youtube_captions" and cached.get("v", 1) < CACHE_VERSION
         if cached.get("source") == "none" or stale_captions or not cached.get("title"):
             title = title or cached.get("title") or ""
             log.info(f"process: retrying cached 'none' song [{title[:50]!r}]")
-            os.remove(transcript_path)
         else:
             # Cached with plain lyrics only — try upgrading to synced (LRClib
             # grows over time, and the original fetch may have hit a transient failure)
@@ -522,24 +618,19 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None, hold_au
                     cached.pop("timing", None)
                     # Old translations are aligned to the old segment list
                     cached.pop("translations", None)
-                    with open(transcript_path, "w") as f:
-                        json.dump(cached, f, ensure_ascii=False)
+                    cached.pop("anchors", None)
+                    write_song(transcript_path, cached)
             stage("cached")
             # Backfill credits if missing or from old search logic (credits_version < 6)
             # v3: added score-based confidence threshold to avoid wrong performers
             # v4: fixed bilingual title parsing (strip Latin transliteration suffixes)
             # v5: try both Artist-Song and Song-Artist orderings, pick best title match
             # v6: prefer YouTube artist if MusicBrainz performer doesn't match it
-            if cached.get("credits_version", 1) < 6:
+            if cached.get("credits_version", 1) < 6 and time.time() >= cached.get("credits_retry_at", 0):
                 credits = _fetch_credits(cached.get("title", title))
-                cached["lyricist"]  = credits.get("lyricist")
-                cached["composer"]  = credits.get("composer")
-                cached["arranger"]  = credits.get("arranger")
-                cached["performer"] = credits.get("performer")
+                _apply_credits(cached, credits)
                 cached["lang"] = _detect_language(_lyrics_text(cached.get("segments", [])))
-                cached["credits_version"] = 6
-                with open(transcript_path, "w") as f:
-                    json.dump(cached, f, ensure_ascii=False)
+                write_song(transcript_path, cached)
             return cached
 
     # A shared /song/<id> link arrives with no title — ask YouTube what the video is
@@ -621,18 +712,13 @@ def process_url(url: str, title: str = "", on_stage=None, duration=None, hold_au
         "id": vid_id, "title": title, "url": url,
         "segments": segments, "source": source,
         "synced": source in SYNCED_SOURCES or bool(timing),
-        "lyricist":  credits.get("lyricist"),
-        "composer":  credits.get("composer"),
-        "arranger":  credits.get("arranger"),
-        "performer": credits.get("performer"),
         "lang": lang,
-        "credits_version": 6,
         "v": CACHE_VERSION,
     }
+    _apply_credits(data, credits)
     if timing:
         data["timing"] = timing
-    with open(transcript_path, "w") as f:
-        json.dump(data, f, ensure_ascii=False)
+    write_song(transcript_path, data)
     if auto_captions:
         data = dict(data, auto_captions=auto_captions)
     return data
@@ -887,24 +973,51 @@ def _try_lrclib(title: str, duration=None):
 
 
 def _parse_lrc(lrc: str):
-    """Parse LRC format [mm:ss.xx] text into segments."""
-    pattern = re.compile(r'\[(\d{2}):(\d{2}\.\d+)\](.*)')
-    lines = []
-    for m in pattern.finditer(lrc):
-        start = int(m.group(1)) * 60 + float(m.group(2))
-        text = m.group(3).strip()
-        if text:
-            lines.append((start, text))
+    """Read whole or fractional timestamps, repeated verses and inline word times."""
+    stamp = r"(\d{1,3}):([0-5]\d(?:[.,]\d{1,3})?)"
+    line_time = re.compile(r"\[" + stamp + r"\]")
+    word_time = re.compile(r"<" + stamp + r">")
 
+    def seconds(match):
+        return int(match[1]) * 60 + float(match[2].replace(",", "."))
+
+    rows = []
+    for raw in lrc.splitlines():
+        raw = raw.lstrip("\ufeff \t")
+        starts = []
+        while (match := line_time.match(raw)):
+            starts.append(seconds(match))
+            raw = raw[match.end():].lstrip()
+        if not starts or not raw:
+            continue
+
+        markers = list(word_time.finditer(raw))
+        text = word_time.sub("", raw).strip()
+        if not text:
+            continue
+        words = []
+        if markers and markers[0].start() == 0:
+            for i, marker in enumerate(markers):
+                following = markers[i + 1] if i + 1 < len(markers) else None
+                part = raw[marker.end():following.start() if following else None].strip()
+                if part:
+                    words.append((part, seconds(marker), seconds(following) if following else None))
+        for start in starts:
+            rows.append((start, text, words, start - starts[0]))
+
+    rows.sort(key=lambda row: row[0])
     segments = []
-    for i, (start, text) in enumerate(lines):
-        end = lines[i + 1][0] if i + 1 < len(lines) else start + 5.0
-        segments.append({
-            "text": text,
-            "start": round(start, 3),
-            "end": round(end, 3),
-            "words": [],
-        })
+    for i, (start, text, parts, shift) in enumerate(rows):
+        end = rows[i + 1][0] if i + 1 < len(rows) else start + 5.0
+        words = []
+        for part, at, until in parts:
+            at += shift
+            if at < start - .01 or at >= end or (words and words[-1]["start"] > at):
+                words = []  # Invalid inline times should not lose the line.
+                break
+            stop = min(end, until + shift) if until is not None else end
+            words.append({"word": part, "start": round(at, 3), "end": round(max(at, stop), 3)})
+        segments.append({"text": text, "start": round(start, 3), "end": round(end, 3), "words": words})
     return segments
 
 
@@ -921,11 +1034,15 @@ def _detect_language(text: str) -> str:
         "he": sum(1 for c in text if "\u0590" <= c <= "\u05FF"),
         "ar": sum(1 for c in text if "\u0600" <= c <= "\u06FF"),
         "ru": sum(1 for c in text if "\u0400" <= c <= "\u04FF"),
-        "ja": sum(1 for c in text if "\u3040" <= c <= "\u30FF" or "\u4E00" <= c <= "\u9FFF"),
+        "ja": sum(1 for c in text if "\u3040" <= c <= "\u30FF"),
         "ko": sum(1 for c in text if "\uAC00" <= c <= "\uD7AF"),
         "zh": sum(1 for c in text if "\u4E00" <= c <= "\u9FFF"),
     }
     threshold = len(text) * 0.08
+    # Japanese can mix kanji with kana. Han characters alone previously
+    # counted twice, so Chinese could never win a tie.
+    if counts["ja"] > threshold:
+        counts["ja"] += counts["zh"]
     best = max(counts, key=counts.get)
     if counts[best] > threshold:
         return best
@@ -1025,10 +1142,30 @@ def _mb_search_recording(song_title: str, artist: str, headers: dict):
     return top_score, recordings
 
 
+_credits_paused_until = 0
+
+
+def _apply_credits(data, credits):
+    """A transient error should neither erase credits nor mark the lookup complete."""
+    retry = credits.get("retry")
+    for field in ("lyricist", "composer", "arranger", "performer"):
+        if not retry or not data.get(field):
+            data[field] = credits.get(field)
+    if retry:
+        data["credits_retry_at"] = time.time() + 900
+    else:
+        data["credits_version"] = 6
+        data.pop("credits_retry_at", None)
+
+
 def _fetch_credits(title: str) -> dict:
     """Fetch lyricist and composer from MusicBrainz. Returns dict with 'lyricist' and/or 'composer'."""
-    headers = {"User-Agent": "LetrasApp/1.0 (open-source letras project)"}
+    global _credits_paused_until
+    if time.time() < _credits_paused_until:
+        return {"retry": True}
+    headers = {"User-Agent": "LetrasApp/1.0 (https://github.com/orimosenzon/letras)"}
     song_title, artist = _parse_title_artist(title)
+    performer = None
     try:
         # Step 1: search recording — try both "Artist - Song" and "Song - Artist"
         # orderings and pick whichever returns a top result whose title more closely
@@ -1048,7 +1185,7 @@ def _fetch_credits(title: str) -> dict:
         orig_artist = artist  # save before possible swap
         score, recordings = _mb_search_recording(song_title, artist, headers)
         sim = _title_sim(song_title, recordings[0]["title"]) if recordings else 0.0
-        if artist:
+        if artist and (sim < 1 or score < 100):
             rev_score, rev_recordings = _mb_search_recording(artist, song_title, headers)
             rev_sim = _title_sim(artist, rev_recordings[0]["title"]) if rev_recordings else 0.0
             if rev_sim > sim or (rev_sim == sim and rev_score > score):
@@ -1129,7 +1266,9 @@ def _fetch_credits(title: str) -> dict:
         }
     except Exception as e:
         log.warning(f"credits fetch failed [{title[:50]!r}]: {e}")
-        return {}
+        if getattr(e, "code", None) in (429, 503):
+            _credits_paused_until = time.time() + 60
+        return {"retry": True, "performer": performer}
 
 
 LANG_NAMES = {

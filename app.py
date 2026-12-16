@@ -12,7 +12,7 @@ import time
 import threading
 import urllib.request
 import urllib.parse
-from flask import Flask, render_template, jsonify, request, send_file, send_from_directory
+from flask import Flask, render_template, jsonify, request, send_file, send_from_directory, redirect
 
 # Local-dev convenience: a gitignored .env next to app.py (KEY=VALUE lines) feeds the
 # environment before transcriber reads it. Real env vars win; Railway sets them directly.
@@ -27,11 +27,32 @@ if os.path.exists(_env_path):
 
 import helperq
 from transcriber import process_url, url_id, youtube_id, STATIC_DIR, search_songs, translate_segments, fetch_wikipedia_summary, _google_translate, _check_lrclib
+from transcriber import read_song, write_song, video_url, VIDEO_ID as _ID
 from docx_export import build_docx, safe_filename
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=None)  # static/ is the private song cache
 
 _jobs = {}
+_jobs_lock = threading.Lock()
+_song_locks = [threading.RLock() for _ in range(256)]
+
+
+def _song_lock(song_id):
+    # Single process with concurrent request threads (see Dockerfile).
+    return _song_locks[int(song_id[:2], 16)]
+
+
+def _payload():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _string(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _valid_language(value):
+    return bool(re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2,4})?", value))
 
 
 @app.route("/")
@@ -40,20 +61,7 @@ def index():
 
 
 def _find_song_by_yt_id(yt_id):
-    """Search cached JSON files for one whose YouTube URL contains yt_id."""
-    import re
-    pattern = re.compile(r'[?&]v=' + re.escape(yt_id) + r'(&|$)')
-    for fname in os.listdir(STATIC_DIR):
-        if not fname.endswith(".json"):
-            continue
-        try:
-            with open(os.path.join(STATIC_DIR, fname)) as f:
-                data = json.load(f)
-            if pattern.search(data.get("url", "")):
-                return data
-        except Exception:
-            continue
-    return None
+    return _load_song(url_id(video_url(yt_id)))[0]
 
 
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -62,7 +70,7 @@ ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 @app.route("/assets/<path:filename>")
 def assets(filename):
     """Icons and images. Kept apart from static/, which is the (uncommitted) lyrics cache."""
-    return send_from_directory(ASSETS_DIR, filename, max_age=86400)
+    return send_from_directory(ASSETS_DIR, filename, max_age=0 if filename.endswith((".css", ".js")) else 86400)
 
 
 @app.route("/favicon.ico")
@@ -72,6 +80,8 @@ def favicon():
 
 @app.route("/song/<video_id>")
 def song_page(video_id):
+    if not _ID.fullmatch(video_id):
+        return redirect("/")
     og = {"video_id": video_id, "url": request.url}
     data = _find_song_by_yt_id(video_id)
     og["title"] = (data or {}).get("title") or "Letras"
@@ -83,25 +93,30 @@ def song_page(video_id):
 
 @app.route("/api/process", methods=["POST"])
 def process():
-    url = request.json.get("url", "").strip()
-    title = request.json.get("title", "").strip()
-    duration = request.json.get("duration")
-    if not url:
-        return jsonify({"error": "No URL provided"}), 400
+    payload = _payload()
+    ident = youtube_id(_string(payload.get("url")))
+    if not ident:
+        return jsonify({"error": "Use a YouTube video link."}), 400
+    url = video_url(ident)
+    title = _string(payload.get("title"))[:500]
+    duration = payload.get("duration")
+    if type(duration) not in (int, float) or not 0 < duration <= 86400:
+        duration = None
     job_id = url_id(url)
-    _jobs[job_id] = {"stage": "starting", "started_at": time.time()}
-
-    def on_stage(stage):
-        _jobs[job_id]["stage"] = stage
-        _jobs[job_id]["elapsed"] = round(time.time() - _jobs[job_id]["started_at"], 1)
-
-    try:
-        data = process_url(url, title, on_stage, duration)
-        _jobs[job_id]["stage"] = "done"
-        return jsonify(_with_helper(data, url, duration))
-    except Exception as e:
-        _jobs[job_id]["stage"] = "error"
-        return jsonify({"error": str(e)}), 500
+    with _song_lock(job_id):
+        job = {"stage": "starting", "started_at": time.time()}
+        with _jobs_lock:
+            for key in [k for k, v in _jobs.items() if job["started_at"] - v["started_at"] > 900]:
+                del _jobs[key]
+            _jobs[job_id] = job
+        try:
+            data = process_url(url, title, lambda s: job.update(stage=s), duration)
+            job["stage"] = "done"
+            return jsonify(_with_helper(data, url, duration))
+        except Exception:
+            job["stage"] = "error"
+            app.logger.exception("Could not process video %s", ident)
+            return jsonify({"error": "We couldn’t load this song. Please try again."}), 500
 
 
 def _with_helper(data, url, duration=None):
@@ -131,8 +146,10 @@ def _with_helper(data, url, duration=None):
 
 @app.route("/api/job_id", methods=["POST"])
 def get_job_id():
-    url = request.json.get("url", "").strip()
-    return jsonify({"id": url_id(url)})
+    ident = youtube_id(_string(_payload().get("url")))
+    if not ident:
+        return jsonify({"error": "Use a YouTube video link."}), 400
+    return jsonify({"id": url_id(video_url(ident))})
 
 
 @app.route("/api/status/<job_id>")
@@ -165,13 +182,16 @@ def api_suggest():
 
 @app.route("/api/search")
 def api_search():
-    q = request.args.get("q", "").strip()
+    q = " ".join(request.args.get("q", "").split())
     if not q:
         return jsonify({"results": [], "next": None})
     offset = request.args.get("offset", type=int)
     if offset is not None and not 0 <= offset <= 500:
         return jsonify({"results": [], "next": None})
-    return jsonify(search_songs(q, offset))
+    if len(q) > 300:
+        return jsonify({"error": "Try a shorter search."}), 400
+    result = search_songs(q, offset)
+    return jsonify(result), 503 if result.get("error") else 200
 
 
 
@@ -181,19 +201,33 @@ def api_lrc_check():
     duration = request.args.get("duration", type=float)
     if not title:
         return jsonify({"status": "none"})
+    ident = request.args.get("v", "").strip()
+    if not _ID.fullmatch(ident):
+        ident = None
+    cached = _find_song_by_yt_id(ident) if ident else None
+    if cached and cached.get("segments"):
+        return jsonify({"status": "synced" if cached.get("synced") else "plain"})
     try:
-        return jsonify({"status": _check_lrclib(title, duration, request.args.get("v", "").strip() or None)})
+        return jsonify({"status": _check_lrclib(title, duration, ident)})
     except Exception:
         return jsonify({"status": "none"})
 
 
 def _load_song(song_id):
     """Return (data, cache_path) for a cached song, or (None, path) when it isn't cached."""
+    if not re.fullmatch(r"[0-9a-f]{12}", song_id):
+        return None, None
     cache_path = os.path.join(STATIC_DIR, f"{song_id}.json")
-    if not os.path.exists(cache_path):
-        return None, cache_path
-    with open(cache_path) as f:
-        return json.load(f), cache_path
+    return read_song(cache_path), cache_path
+
+
+def _save_translation(data, cache_path, lang, lines):
+    # Re-read after the network call. Another language or better lyrics may have arrived.
+    with _song_lock(data["id"]):
+        latest = read_song(cache_path)
+        if latest and latest["segments"] == data["segments"]:
+            latest.setdefault("translations", {})[lang] = lines
+            write_song(cache_path, latest)
 
 
 def _translations_for(data, cache_path, target_lang):
@@ -202,17 +236,15 @@ def _translations_for(data, cache_path, target_lang):
     if target_lang in cached:
         return cached[target_lang]
     translated = translate_segments(data["segments"], target_lang, data.get("lang"))
-    data.setdefault("translations", {})[target_lang] = translated
-    with open(cache_path, "w") as f:
-        json.dump(data, f, ensure_ascii=False)
+    _save_translation(data, cache_path, target_lang, translated)
     return translated
 
 
 @app.route("/api/translate", methods=["POST"])
 def translate():
-    song_id = request.json.get("song_id", "").strip()
-    target_lang = request.json.get("target_lang", "").strip()
-    if not song_id or not target_lang:
+    song_id = _string(_payload().get("song_id"))
+    target_lang = _string(_payload().get("target_lang"))
+    if not song_id or not _valid_language(target_lang):
         return jsonify({"error": "missing params"}), 400
 
     data, cache_path = _load_song(song_id)
@@ -230,10 +262,10 @@ def translate():
 @app.route("/api/translate/save", methods=["POST"])
 def translate_save():
     """Cache a translation the browser made itself after /api/translate failed."""
-    song_id = request.json.get("song_id", "").strip()
-    target_lang = request.json.get("target_lang", "").strip()
-    lines = request.json.get("translations")
-    if not song_id or not target_lang or not isinstance(lines, list):
+    song_id = _string(_payload().get("song_id"))
+    target_lang = _string(_payload().get("target_lang"))
+    lines = _payload().get("translations")
+    if not song_id or not _valid_language(target_lang) or not isinstance(lines, list):
         return jsonify({"error": "missing params"}), 400
     data, cache_path = _load_song(song_id)
     if data is None:
@@ -241,31 +273,34 @@ def translate_save():
     if (len(lines) != len(data["segments"]) or len(target_lang) > 10
             or not all(isinstance(t, str) and len(t) < 1000 for t in lines)):
         return jsonify({"error": "bad translations"}), 400
-    data.setdefault("translations", {})[target_lang] = lines
-    with open(cache_path, "w") as f:
-        json.dump(data, f, ensure_ascii=False)
+    if "originals" in _payload() and _payload()["originals"] != [s["text"] for s in data["segments"]]:
+        return jsonify({"error": "lyrics changed"}), 409
+    _save_translation(data, cache_path, target_lang, lines)
     return jsonify({"ok": True})
 
 
 @app.route("/api/anchors", methods=["POST"])
 def anchors_save():
     """Remember the lines a listener tapped to time lyrics that came without timing."""
-    song_id = request.json.get("song_id", "").strip()
-    anchors = request.json.get("anchors")
-    data, cache_path = _load_song(song_id) if song_id.isalnum() else (None, None)
+    song_id = _string(_payload().get("song_id"))
+    anchors = _payload().get("anchors")
+    data, cache_path = _load_song(song_id)
     if data is None:
         return jsonify({"error": "song not found"}), 404
     n = len(data.get("segments") or [])
     ok = (isinstance(anchors, list) and len(anchors) <= n and not data.get("synced")
-          and all(isinstance(a, list) and len(a) == 2 and isinstance(a[0], int)
+          and all(isinstance(a, list) and len(a) == 2 and type(a[0]) is int
                   and not isinstance(a[1], bool) and isinstance(a[1], (int, float))
                   and 0 <= a[0] < n and 0 <= a[1] < 36000 for a in anchors)
           and all(x[0] < y[0] and x[1] < y[1] for x, y in zip(anchors, anchors[1:])))
     if not ok:
         return jsonify({"error": "bad anchors"}), 400
-    data["anchors"] = anchors
-    with open(cache_path, "w") as f:
-        json.dump(data, f, ensure_ascii=False)
+    with _song_lock(song_id):
+        latest = read_song(cache_path)
+        if not latest or latest.get("synced") or latest["segments"] != data["segments"]:
+            return jsonify({"error": "lyrics changed"}), 409
+        latest["anchors"] = anchors
+        write_song(cache_path, latest)
     return jsonify({"ok": True})
 
 
@@ -279,7 +314,6 @@ def anchors_save():
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _listen_lock = threading.Lock()     # one song at a time
 _blocked_until = 0.0                # YouTube turned this server away; no point asking again soon
-_ID = re.compile(r"[\w-]{11}")
 
 
 def _has(*modules):
@@ -394,10 +428,13 @@ def _listen_api(kind, video_id):
     if request.method == "POST" and not (line and line["status"] == "failed"):
         # The helper hears better (it takes the song apart first) and YouTube lets it in;
         # this server works a song out itself only while the helper is away
-        here = not line and not helperq.helper_online() and bool(spec["can"]()) and \
+        # _with_helper may already have queued this as background work. That
+        # shouldn't prevent an explicit local request while the helper is offline.
+        here = not helperq.helper_online() and bool(spec["can"]()) and \
             time.time() > _blocked_until and \
             sum(j["stage"] not in ("done", "error") for j in jobs.values()) < 4
         if here:
+            helperq.forget(kind, video_id)
             jobs[video_id] = {"stage": "queued", "started_at": time.time()}
             threading.Thread(target=_listen_job, args=(kind, video_id), daemon=True).start()
             return jsonify({"status": "working", "elapsed": 0})
@@ -456,8 +493,10 @@ def api_helper_result(kind, ident):
         url = data.get("url") or ""
         if youtube_id(url) != ident or not isinstance(data.get("segments"), list):
             return jsonify({"error": "bad lyrics"}), 400
-        data["id"] = url_id(url)
-        _save_json(STATIC_DIR, data["id"], data)
+        data["url"] = video_url(ident)
+        data["id"] = url_id(data["url"])
+        with _song_lock(data["id"]):
+            _save_json(STATIC_DIR, data["id"], data)
     else:
         _save_json(LISTENERS[kind]["dir"], ident, data)
     helperq.finish(kind, ident)
@@ -496,6 +535,8 @@ def api_lyrics_line(video_id):
 def export_docx(song_id):
     """Download the lyrics as a Word document, with the translation when a language is given."""
     target_lang = request.args.get("lang", "").strip()
+    if target_lang and not _valid_language(target_lang):
+        return jsonify({"error": "bad language"}), 400
 
     data, cache_path = _load_song(song_id)
     if data is None:
@@ -523,11 +564,11 @@ def export_docx(song_id):
 
 @app.route("/api/wikipedia", methods=["POST"])
 def wikipedia():
-    song_title = request.json.get("song_title", "").strip()
-    artist = request.json.get("artist", "").strip()
-    lang = request.json.get("lang", "en").strip()
-    if not song_title:
-        return jsonify({"error": "missing song_title"}), 400
+    song_title = _string(_payload().get("song_title"))
+    artist = _string(_payload().get("artist"))
+    lang = _string(_payload().get("lang", "en"))
+    if not song_title or not _valid_language(lang):
+        return jsonify({"error": "invalid title or language"}), 400
     try:
         result = fetch_wikipedia_summary(song_title, artist, lang)
         return jsonify(result)
@@ -537,10 +578,10 @@ def wikipedia():
 
 @app.route("/api/translate_text", methods=["POST"])
 def translate_text():
-    text = request.json.get("text", "").strip()
-    source_lang = request.json.get("source_lang", "en").strip()
-    target_lang = request.json.get("target_lang", "").strip()
-    if not text or not target_lang:
+    text = _string(_payload().get("text"))
+    source_lang = _string(_payload().get("source_lang", "en"))
+    target_lang = _string(_payload().get("target_lang"))
+    if not text or not _valid_language(target_lang) or not (source_lang == "auto" or _valid_language(source_lang)):
         return jsonify({"error": "missing params"}), 400
     try:
         translated = _google_translate(text, source_lang, target_lang)
@@ -575,4 +616,4 @@ def debug_meta():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5001, threaded=True)
+    app.run(port=5001, threaded=True)

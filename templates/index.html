@@ -99,68 +99,6 @@
     }
     .ghost-btn:hover { background: var(--surface-2); color: var(--text); border-color: #46605d; }
 
-    /* ── Search header (shared by the search and results screens) ── */
-    #search-head {
-      width: 100%;
-      max-width: 680px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding-top: 16vh;
-      transition: padding 0.3s ease;
-    }
-    #brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 2.6rem;
-      font-weight: 800;
-      letter-spacing: 6px;
-      color: var(--accent-soft);
-      text-shadow: 0 0 34px #14b8a655;
-      text-decoration: none;
-      cursor: pointer;
-      user-select: none;
-    }
-    #brand .mic { font-size: 0.95em; flex-shrink: 0; filter: drop-shadow(0 4px 14px #14b8a655); }
-    #tagline {
-      margin: 10px 0 30px;
-      color: var(--muted);
-      font-size: 1.02rem;
-      text-align: center;
-    }
-
-    .input-row {
-      position: relative;
-      display: flex;
-      gap: 10px;
-      width: 100%;
-    }
-    #search-box { position: relative; flex: 1; min-width: 0; }
-    #search-box svg {
-      position: absolute;
-      inset-inline-start: 18px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: var(--faint);
-      pointer-events: none;
-    }
-    #searchInput {
-      width: 100%;
-      padding: 14px 20px;
-      padding-inline-start: 48px;
-      border-radius: 999px;
-      border: 1.5px solid var(--line);
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
-      font-size: 1.05rem;
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    #searchInput::placeholder { color: var(--faint); }
-    #searchInput:focus { border-color: var(--accent); box-shadow: 0 0 0 4px #14b8a622; }
-
     /* Autocomplete dropdown */
     #suggest-list {
       display: none;
@@ -217,70 +155,12 @@
       100% { transform: translateX(350%); }
     }
 
-    /* Compact header once there are results on screen */
-    body[data-screen="results"] #search-head {
-      max-width: var(--content);
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px 22px;
-      padding-top: 18px;
-    }
-    body[data-screen="results"] #brand { font-size: 1.35rem; letter-spacing: 3px; }
-    body[data-screen="results"] #tagline { display: none; }
-    body[data-screen="results"] .input-row { flex: 1; min-width: 260px; max-width: 640px; }
-    body[data-screen="results"] #searchInput { padding-top: 11px; padding-bottom: 11px; font-size: 1rem; }
-    body[data-screen="results"] .btn { padding: 10px 20px; font-size: 0.95rem; }
-    body[data-screen="results"] #search-status { flex-basis: 100%; margin-top: 4px; }
-    body[data-screen="results"] #search-status:empty,
-    body[data-screen="results"] #search-status-hint { display: none; }
-    body[data-screen="results"] #search-progress-wrap { flex-basis: 100%; }
-    body[data-screen="player"] #search-head { display: none; }
-
     .screen {
       width: 100%;
       display: flex;
       flex-direction: column;
       align-items: center;
       flex: 1;
-    }
-
-    /* ── Recently played ── */
-    #recent { width: 100%; max-width: 680px; margin-top: 34px; }
-    #recent h2, .section-label {
-      font-size: 0.75rem;
-      font-weight: 650;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--faint);
-      margin-bottom: 12px;
-    }
-    #recent-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 12px;
-    }
-    .recent-card {
-      display: flex;
-      flex-direction: column;
-      text-align: start;
-      background: var(--surface);
-      border: 1px solid transparent;
-      border-radius: 12px;
-      overflow: hidden;
-      transition: transform 0.2s, border-color 0.2s;
-    }
-    .recent-card:hover { transform: translateY(-3px); border-color: var(--accent-strong); }
-    .recent-card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #101414; }
-    .recent-card span {
-      margin: 8px 10px 10px;
-      font-size: 0.8rem;
-      line-height: 1.35;
-      color: #cdd6d5;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
     }
 
     /* ── Results grid ── */
@@ -750,14 +630,10 @@
     @media (max-width: 560px) {
       body { padding: 0 14px; }
       #screen-player { padding: 8px 12px 0; }
-      #search-head { padding-top: 11vh; }
-      #brand { font-size: 2rem; letter-spacing: 4px; }
-      #tagline { font-size: 0.92rem; margin-bottom: 22px; }
       .btn { padding: 13px 18px; }
       .ghost-btn, #translate-select { padding: 7px 11px; font-size: 0.82rem; }
       .ghost-btn .lbl { display: none; }
       #results-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-      #recent-list { grid-template-columns: repeat(2, 1fr); }
       .song-card-title { font-size: 0.84rem; margin: 9px 10px 11px; }
       #yt-player-wrap { max-height: 26vh; }
     }
@@ -993,6 +869,8 @@
       box-shadow: 0 0 16px #14b8a688;
     }
   </style>
+  <link rel="preload" as="font" type="font/woff2" href="/assets/rubik.woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/letras.css">
 </head>
 <body data-screen="search">
   {% macro footer(clip_id) %}
@@ -1022,50 +900,104 @@
       <span class="footer-credit"><img src="/assets/ori-avatar.png" alt="" width="22" height="22" loading="lazy">Ori Mosenzon</span>
   {% endmacro %}
 
-  <!-- Search header: a hero on the search screen, a compact bar above the results -->
+  {% from 'icons.html' import sprite, icon %}
+  {{ sprite() }}
+  <header class="mast">
+    <a id="brand" href="/" onclick="event.preventDefault(); goHome()" aria-label="Letras home">
+      <svg width="35" height="34" aria-hidden="true" viewBox="0 0 36 34" stroke="currentColor" stroke-width="4.6" stroke-linecap="round">
+        <path d="M3 14v6m7.4-12v18m7.4-22v26m7.4-20v14m7.4-10v6"/>
+      </svg>Letras
+    </a>
+    <nav aria-label="Music">
+      <a href="/" data-view="discover">{{ icon('compass') }}Discover</a>
+      <a href="/?library=favorites" data-view="favorites">{{ icon('heart') }}Favorites</a>
+      <a href="/?library=history" data-view="history">{{ icon('history') }}History</a>
+    </nav>
+    <button class="help" onclick="openHelp()" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">{{ icon('keyboard') }}</button>
+  </header>
+  <dialog id="shortcuts" aria-labelledby="shortcut-title">
+    <div class="section-heading"><h2 id="shortcut-title">Keyboard shortcuts</h2>
+      <button aria-label="Close" onclick="this.closest('dialog').close()">{{ icon('close') }}</button>
+    </div>
+    <p>Search <kbd>/</kbd></p>
+    <p>Play or pause <kbd>Space</kbd></p>
+    <p>Previous or next line <span><kbd>↑</kbd> <kbd>↓</kbd></span></p>
+    <p>Repeat current line <kbd>R</kbd></p>
+    <p>Guitar chords <kbd>C</kbd></p>
+    <p>Whistle tabs <kbd>T</kbd></p>
+    <p>Zen mode <kbd>Z</kbd></p>
+    <p>Fullscreen <kbd>F</kbd></p>
+    <p>Mute or unmute <kbd>M</kbd></p>
+    <p>Keyboard shortcuts <kbd>?</kbd></p>
+  </dialog>
   <header id="search-head">
-    <a id="brand" href="/" onclick="event.preventDefault(); goHome()" title="Letras — home"><svg class="mic" width="1em" height="1em" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#0b5f59"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#bg)"/><g transform="rotate(38 32 32)"><path d="M26.4 30h11.2l-2.6 25a3 3 0 0 1-6 0z" fill="#fff" opacity=".85"/><rect x="25.2" y="26.6" width="13.6" height="5.6" rx="2.2" fill="#0a4f4a"/><circle cx="32" cy="16.5" r="11.5" fill="#fff"/><path d="M22.2 12.4h19.6M20.6 17.4h22.8M22.6 22.4h18.8" stroke="#14b8a6" stroke-width="1.7" stroke-linecap="round" opacity=".55"/></g></svg>LETRAS</a>
-    <p id="tagline">Any song, with its lyrics in sync — and translated, line by line.</p>
+    <div class="intro">
+      <h1>Your music,<br><em>line by line.</em></h1>
+      <p>Synced lyrics, translations, chords and tabs.</p>
+    </div>
     <div class="input-row">
-      <div id="search-box">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-        <input type="text" id="searchInput" placeholder="Search for a song or an artist…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" dir="auto" aria-label="Search for a song" />
-        <div id="suggest-list"></div>
-      </div>
-      <button id="searchBtn" class="btn" onclick="doSearch()">Search</button>
+      {{ icon('search') }}
+      <input type="text" id="searchInput" placeholder="Song, artist or YouTube link" maxlength="300" autocomplete="off"
+             autocapitalize="off" spellcheck="false" enterkeyhint="search" dir="auto" role="combobox"
+             aria-label="Search by song, artist or YouTube link" aria-controls="suggest-list" aria-expanded="false" aria-autocomplete="list"/>
+      <button id="clear-search" aria-label="Clear search" onclick="clearSearch()">{{ icon('close') }}</button>
+      <button id="searchBtn" class="btn" onclick="doSearch()" aria-label="Search"><span>Search</span>{{ icon('right') }}</button>
+      <div id="suggest-list" role="listbox" aria-label="Suggestions"></div>
     </div>
     <div id="search-status" role="status"></div>
     <div id="search-status-hint"></div>
     <div id="search-progress-wrap"><div id="search-progress-bar"></div></div>
   </header>
 
-  <!-- Search screen -->
-  <div id="screen-search" class="screen">
+  <main id="screen-search" class="screen">
     <section id="recent" class="hidden">
-      <h2>Recently played</h2>
+      <div class="section-heading">
+        <h2 id="library-title">Recently played</h2>
+        <button class="text-action" id="history-action"></button>
+      </div>
       <div id="recent-list"></div>
     </section>
+    <section id="picks">
+      <div class="section-heading">
+        <h2>Letras picks</h2>
+        <button class="text-action" id="shuffle" onclick="shufflePick()">{{ icon('shuffle') }}Shuffle play</button>
+        <button class="circle" id="prev-picks" onclick="movePicks(-1)" aria-label="Previous songs">{{ icon('prev') }}</button>
+        <button class="circle" id="next-picks" onclick="movePicks(1)" aria-label="Next songs">{{ icon('next') }}</button>
+      </div>
+      <div id="pick-list"></div>
+    </section>
     <footer class="site-footer" id="site-footer">{{ footer('gpl-clip') }}</footer>
-  </div>
+  </main>
 
-  <!-- Results screen -->
-  <div id="screen-results" class="screen hidden">
-    <div id="results-head"></div>
+  <main id="screen-results" class="screen hidden">
+    <div class="result-heading">
+      <h2 id="results-head" aria-live="polite"></h2>
+      <div id="filters" class="hidden" role="group" aria-label="Filter results by lyrics">
+        <button data-match="all" aria-pressed="true">All</button>
+        <button data-match="lyrics" aria-pressed="false">With lyrics <span></span></button>
+        <button data-match="synced" aria-pressed="false">Synced <span></span></button>
+      </div>
+    </div>
+    <div id="related" class="hidden"></div>
     <div id="results-grid"></div>
+    <p id="filter-status" role="status"></p>
+    <button id="filter-more" class="ghost-btn hidden" onclick="loadMoreResults()">Check more versions</button>
     <div id="results-end" role="status"></div>
-  </div>
+    <button id="retry-search" class="ghost-btn hidden" onclick="doSearch(false)">Try again</button>
+  </main>
 
   <!-- Player screen -->
   <div id="screen-player" class="screen hidden">
     <div id="ambient-bg"></div>
     <div id="progress-wrap"><div id="progress-bar"></div></div>
-    <button id="zen-exit" class="ghost-btn" onclick="toggleZen()">✕ Exit Zen</button>
+    <button id="zen-exit" class="ghost-btn" onclick="toggleZen()">{{ icon('close') }} Exit Zen</button>
     <div id="top-bar">
-      <button id="player-back" class="ghost-btn" onclick="goBack()" title="Back">← <span class="lbl">Back</span></button>
+      <button id="player-back" class="ghost-btn" onclick="goBack()" title="Back" aria-label="Back">{{ icon('left') }} <span class="lbl">Back</span></button>
+      <button id="player-save" class="heart" onclick="toggleFavorite(activeSong())">{{ icon('heart') }}</button>
       <div id="top-bar-right">
         <div id="translation-bar">
           <select id="translate-select" onchange="onTranslateLangChange()" aria-label="Translate the lyrics">
-            <option value="">🌐 Translate…</option>
+            <option value="">Translate ▾</option>
             <option value="en">English</option>
             <option value="he">עברית</option>
             <option value="es">Español</option>
@@ -1075,18 +1007,21 @@
             <option value="ar">العربية</option>
             <option value="pt">Português</option>
             <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="zh">中文</option>
+            <option value="it">Italiano</option>
           </select>
           <div id="share-wrap">
-            <button id="share-btn" class="ghost-btn" onclick="toggleShareMenu(event)">🔗 <span class="lbl">Share</span></button>
+            <button id="share-btn" class="ghost-btn" onclick="toggleShareMenu(event)" aria-expanded="false" aria-controls="share-menu" aria-label="Share">{{ icon('share') }} <span class="lbl">Share</span></button>
             <div id="share-menu">
-              <button class="share-item" id="share-copy" onclick="shareMenuCopy()">📋 Copy link</button>
-              <button class="share-item" id="share-from-here" onclick="shareMenuFromHere()">⏱ Copy link from here</button>
-              <button class="share-item" onclick="shareMenuFacebook()">👍 Facebook</button>
-              <button class="share-item" onclick="shareMenuWhatsapp()">💬 WhatsApp</button>
-              <button class="share-item" onclick="shareMenuTwitter()">🐦 Twitter / X</button>
-              <button class="share-item" id="share-native" onclick="shareMenuNative()" style="display:none">📲 Share via…</button>
-              <button class="share-item" id="copy-lyrics-item" onclick="copyLyrics()">📝 Copy lyrics</button>
-              <button class="share-item" id="docx-item" onclick="downloadDocx()" title="Download lyrics as a Word document (includes the translation when one is shown)">⬇ Download Word</button>
+              <button class="share-item" id="share-copy" onclick="shareMenuCopy()">Copy link</button>
+              <button class="share-item" id="share-from-here" onclick="shareMenuFromHere()">Copy link from here</button>
+              <button class="share-item" onclick="shareMenuFacebook()">Facebook</button>
+              <button class="share-item" onclick="shareMenuWhatsapp()">WhatsApp</button>
+              <button class="share-item" onclick="shareMenuTwitter()">Twitter / X</button>
+              <button class="share-item" id="share-native" onclick="shareMenuNative()" style="display:none">Share via…</button>
+              <button class="share-item" id="copy-lyrics-item" onclick="copyLyrics()">Copy lyrics</button>
+              <button class="share-item" id="docx-item" onclick="downloadDocx()" title="Download lyrics as a Word document (includes the translation when one is shown)">Download Word</button>
             </div>
           </div>
         </div>
@@ -1097,11 +1032,11 @@
     </div>
     <div id="main-content">
       <div id="player-top">
-        <div id="song-title" title="About this song (Wikipedia)"></div>
+        <button dir="auto" id="song-title" title="About this song (Wikipedia)"></button>
         <div id="song-credits"></div>
         <div id="yt-player-wrap">
           <div id="yt-player"></div>
-          <div id="unmute-overlay" onclick="unmuteAndHide()"><b>🔊</b><span>Tap for sound</span></div>
+          <button id="unmute-overlay" onclick="unmuteAndHide()">{{ icon('wave') }} Tap for sound</button>
           <div id="embed-blocked">
             <div id="embed-blocked-msg"></div>
             <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center">
@@ -1110,20 +1045,34 @@
             </div>
           </div>
         </div>
+        <div id="practice" aria-label="Playback and practice" role="group">
+          <button id="speed" class="text-action" disabled title="Playback speed" onclick="cycleSpeed()">1×</button>
+          <button class="line-step" disabled title="Previous line" aria-label="Previous line" onclick="jumpLine(-1)">{{ icon('skip') }}</button>
+          <button id="play-toggle" disabled aria-label="Play" onclick="togglePlay()">{{ icon('play') }}</button>
+          <button class="line-step" disabled title="Next line" aria-label="Next line" onclick="jumpLine(1)">{{ icon('skip') }}</button>
+          <button id="repeat" disabled aria-pressed="false" aria-label="Repeat current line" title="Repeat current line (R)" onclick="toggleRepeat()">{{ icon('repeat') }}</button>
+        </div>
+        <div id="buffering" class="hidden">
+          <span role="status">YouTube is still loading</span>
+          <button onclick="retryPlayback()">Retry</button>
+          <button onclick="retryPlayback(0)">Play from start</button>
+          <a target="_blank" rel="noopener">YouTube ↗</a>
+        </div>
         <div id="under-video">
           <div id="offset-controls" class="off" title="Lyrics ahead of or behind the music? Nudge them. Saved per song.">
             <span>Lyrics timing</span>
             <button onclick="adjustOffset(-0.5)" aria-label="Lyrics half a second later">−</button>
-            <span id="offset-display" onclick="adjustOffset(-syncOffset)" title="Reset">+0.0s</span>
+            <button id="offset-display" aria-label="Reset lyrics timing" onclick="adjustOffset(-syncOffset)" title="Reset">+0.0s</button>
             <button onclick="adjustOffset(0.5)" aria-label="Lyrics half a second earlier">+</button>
           </div>
+          <button id="tools-switch" aria-expanded="false" aria-controls="chords-bar chords-strip tabs-bar" onclick="toggleTools()">Instruments</button>
           <div id="lyrics-source"></div>
         </div>
         <div id="chords-bar" class="hidden">
           <div id="chords-status" role="status"></div>
           <div id="chords-capo" class="off" title="Move the capo: the chords stay in tune with the recording, the shapes change. Tap the label to go back to the suggested fret. Saved per song.">
             <button onclick="moveCapo(-1)" aria-label="Capo one fret lower">−</button>
-            <span id="chords-capo-label" onclick="moveCapo(null)"></span>
+            <button id="chords-capo-label" aria-label="Reset capo" onclick="moveCapo(null)"></button>
             <button onclick="moveCapo(1)" aria-label="Capo one fret higher">+</button>
           </div>
         </div>
@@ -1133,25 +1082,33 @@
           <div id="tabs-key" class="off" title="Shift the tabs a semitone down or up. Tap the label to go back to the suggested key. Saved per song.">
             <button id="tabs-sound" onclick="cycleTabSound()" title="What you hear: the song, a whistle playing the tabs, or both together"></button>
             <button onclick="shiftTabs(-1)" aria-label="Tabs a semitone lower">−</button>
-            <span id="tabs-shift" onclick="shiftTabs(null)"></span>
+            <button id="tabs-shift" aria-label="Reset tab key" onclick="shiftTabs(null)"></button>
             <button onclick="shiftTabs(1)" aria-label="Tabs a semitone higher">+</button>
           </div>
         </div>
-        <div id="key-hints">
-          <kbd>Space</kbd> play / pause &nbsp; <kbd>↑</kbd> <kbd>↓</kbd> previous / next line &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>Z</kbd> zen &nbsp; <kbd>C</kbd> guitar chords &nbsp; <kbd>T</kbd> whistle tabs &nbsp; <kbd>M</kbd> mute
-        </div>
+        <button id="key-hints" onclick="openHelp()">{{ icon('keyboard') }} Keyboard shortcuts <kbd>?</kbd></button>
       </div>
-      <div id="lyrics"></div>
+      <section id="reader" aria-label="Song lyrics">
+        <div id="reader-controls">
+          <button id="zen-play" aria-label="Play" onclick="togglePlay()">{{ icon('play') }}</button>
+          <button id="zen-sound" onclick="unmuteAndHide()">Tap for sound</button>
+          <h2>{{ icon('wave') }} Lyrics</h2>
+          <button id="follow" class="hidden" onclick="followLine()">Follow lyrics</button>
+          <button onclick="resizeLyrics(-1)" aria-label="Smaller lyrics" id="smaller">A−</button>
+          <button onclick="resizeLyrics(1)" aria-label="Larger lyrics" id="larger">A+</button>
+        </div>
+        <div id="lyrics"></div>
+      </section>
     </div>
     <div id="status-toast"><div id="status" role="status"></div><div id="status-hint"></div></div>
     <div id="wiki-modal-overlay" onclick="onWikiOverlayClick(event)">
-      <div id="wiki-modal" onmouseenter="_cancelWikiClose()" onmouseleave="_scheduleWikiClose(true)" onmousedown="_pinWikiModal()">
+      <div id="wiki-modal" role="dialog" aria-labelledby="wiki-modal-title" onmouseenter="_cancelWikiClose()" onmouseleave="_scheduleWikiClose(true)" onmousedown="_pinWikiModal()">
         <button id="wiki-modal-close" onclick="closeWikiModal()" aria-label="Close">✕</button>
         <div id="wiki-modal-title"></div>
         <div id="wiki-modal-body"></div>
         <div id="wiki-modal-footer">
-          <select id="wiki-translate-select" onchange="onWikiTranslate()" onmousedown="_pinWikiModal()">
-            <option value="">🌐 Translate…</option>
+          <select id="wiki-translate-select" aria-label="Translate article" onchange="onWikiTranslate()" onmousedown="_pinWikiModal()">
+            <option value="">Translate ▾</option>
             <option value="en">English</option>
             <option value="he">עברית</option>
             <option value="es">Español</option>
@@ -1172,13 +1129,22 @@
     <footer class="site-footer" id="player-footer">{{ footer('gpl-clip2') }}</footer>
   </div>
 
+  <script src="/assets/library.js"></script>
+  <script src="/assets/practice.js"></script>
   <script>
-    // Load YouTube IFrame API dynamically
-    (function() {
-      var tag = document.createElement('script');
-      tag.src = "https://www.youtube.com/iframe_api";
-      document.head.appendChild(tag);
-    })();
+    let ytScript, ytTimeout;
+    function requestYT() {
+      if (ytScript) return;
+      ytScript = document.createElement('script');
+      ytScript.src = 'https://www.youtube.com/iframe_api';
+      ytScript.onerror = () => {
+        ytScript.remove();
+        ytScript = null;
+        clearTimeout(ytTimeout);
+        if (currentVideoId) onPlayerError(0);
+      };
+      document.head.appendChild(ytScript);
+    }
 
     var ytPlayer = null;
     var ytApiReady = false;
@@ -1189,11 +1155,12 @@
     var syncOffset = 0;
     var currentScreen = 'search';
     var loadGen = 0;        // bumped on every song load / leave, so a late response is dropped
-    var navDepth = 0;       // history entries this page pushed — how far in-app Back can go
+    var navDepth = history.state?.depth || 0;       // history entries this page pushed — how far in-app Back can go
     var lastQuery = '';
     var userScrollUntil = 0; // auto-scroll stands down while the reader scrolls by hand
 
     window.onYouTubeIframeAPIReady = function() {
+      clearTimeout(ytTimeout);
       ytApiReady = true;
       if (pendingVideoId) {
         _createOrLoadPlayer(pendingVideoId);
@@ -1203,7 +1170,11 @@
 
     function loadYTVideo(videoId) {
       if (!ytApiReady) {
+        $('yt-player-wrap').style.display = 'block';
         pendingVideoId = videoId;
+        clearTimeout(ytTimeout);
+        ytTimeout = setTimeout(() => { if (pendingVideoId) onPlayerError(0); }, 15000);
+        requestYT();
         return;
       }
       _createOrLoadPlayer(videoId);
@@ -1211,14 +1182,12 @@
 
     function _createOrLoadPlayer(videoId) {
       document.getElementById('yt-player-wrap').style.display = 'block';
-      const seekTo = pendingSeekTime;
-      pendingSeekTime = 0;
+      hideEmbedBlocked();
+      // Some embeds stay in UNSTARTED forever when the initial request carries
+      // a timestamp. Seek only once the new video has actually started.
       if (ytPlayer && ytPlayer.loadVideoById) {
-        if (seekTo > 0) {
-          ytPlayer.loadVideoById({ videoId: videoId, startSeconds: seekTo });
-        } else {
-          ytPlayer.loadVideoById(videoId);
-        }
+        ytPlayer.loadVideoById(videoId);
+        if (isMobile() && ytPlayer.isMuted?.()) showUnmuteOverlay();
         startSync();
         return;
       }
@@ -1226,13 +1195,26 @@
         width: '100%',
         height: '100%',
         videoId: videoId,
-        playerVars: { autoplay: 1, rel: 0, start: seekTo > 0 ? Math.floor(seekTo) : 0, mute: isMobile() ? 1 : 0 },
+        playerVars: { playsinline: 1, autoplay: 1, rel: 0, mute: isMobile() ? 1 : 0 },
         events: {
           onReady: function(e) {
-            if (seekTo > 0) e.target.seekTo(seekTo, true);
+            if (!currentVideoId) { e.target.stopVideo(); return; }
+            if (currentVideoId !== videoId) { _createOrLoadPlayer(currentVideoId); return; }
             e.target.playVideo();
             if (isMobile()) showUnmuteOverlay();
             startSync();
+          },
+          onStateChange: function(e) {
+            if (e.data !== 1 || e.target.getVideoData?.().video_id !== currentVideoId) return;
+            if (pendingSeekTime > 0) {
+              const at = pendingSeekTime;
+              pendingSeekTime = 0;
+              const duration = e.target.getDuration();
+              if (!duration || at < duration) e.target.seekTo(at, true);
+            }
+          },
+          onAutoplayBlocked: function() {
+            if (currentVideoId) showUnmuteOverlay();
           },
           onError: function(e) { onPlayerError(e.data); }
         }
@@ -1243,6 +1225,8 @@
     // shows YouTube's grey "This video is unavailable" box and the app says nothing,
     // which reads as the app being broken.
     var YT_ERRORS = {
+      0:   'YouTube did not load. Check your connection or content blocker',
+      153: 'YouTube needs a browser referrer for playback',
       2:   'YouTube rejected this video id',
       5:   'this video cannot play in the embedded player',
       100: 'the video was removed or made private',
@@ -1253,7 +1237,10 @@
     var lastResults = [];
 
     function onPlayerError(code) {
+      if (!currentVideoId) return;
+      $('unmute-overlay').style.display = 'none';
       stopSync();
+      resetPractice();
       if (currentVideoId && triedVideoIds.indexOf(currentVideoId) === -1) {
         triedVideoIds.push(currentVideoId);
       }
@@ -1288,16 +1275,20 @@
     // look; a shared /song/<id> link arrives with no grid behind it, so search by title.
     async function tryAnotherUpload() {
       const btn = document.querySelector('#embed-blocked button');
+      const gen = loadGen;
       btn.disabled = true;
       btn.textContent = '⏳ Looking…';
       try {
-        let next = _untried(lastResults);
+        const fromResults = lastResults.some(song => ytVideoId(song.url) === currentVideoId);
+        let next = fromResults ? _untried(lastResults) : null;
         if (!next) {
           const q = currentSongTitle || document.getElementById('song-title').textContent;
           if (q) {
             const res = await fetch('/api/search?q=' + encodeURIComponent(q));
-            lastResults = (await res.json()).results || [];
-            next = _untried(lastResults);
+            const page = await res.json();
+            if (gen !== loadGen) return;
+            if (!res.ok) throw new Error();
+            next = _untried(page.results);
           }
         }
         if (!next) {
@@ -1307,6 +1298,8 @@
         }
         hideEmbedBlocked();
         selectSong(next, 0, document.getElementById('translate-select').value, true, false);
+      } catch {
+        if (gen === loadGen) $('embed-blocked-msg').textContent = 'Couldn’t search for other uploads. Try again.';
       } finally {
         btn.disabled = false;
         btn.textContent = '▶ Try another upload';
@@ -1322,11 +1315,17 @@
       return /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
     }
     function showUnmuteOverlay() {
+      $('zen-sound').classList.add('muted');
       var o = document.getElementById('unmute-overlay');
       if (o) { o.style.display = 'flex'; }
     }
     function unmuteAndHide() {
-      if (ytPlayer && ytPlayer.unMute) { ytPlayer.unMute(); ytPlayer.setVolume(100); }
+      $('zen-sound').classList.remove('muted');
+      if (ytPlayer?.unMute) {
+        ytPlayer.unMute();
+        if (!ytPlayer.getVolume()) ytPlayer.setVolume(70);
+        if (ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
+      }
       var o = document.getElementById('unmute-overlay');
       if (o) o.style.display = 'none';
     }
@@ -1335,7 +1334,9 @@
       syncTimer = setInterval(function() {
         if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
         if (isEstimated && !estReady) applyEstimate();
-        syncLyrics(ytPlayer.getCurrentTime() + syncOffset);
+        const time = (pendingSeekTime || ytPlayer.getCurrentTime()) + syncOffset;
+        syncLyrics(time);
+        updatePractice(time);
         if (++shareUpdateCounter % 10 === 0) updateShareFromHere();
       }, 100);
     }
@@ -1417,7 +1418,7 @@
       syncLyrics(t);
       const el = document.getElementById(`seg-${i}`);
       if (el) { el.classList.add('pinned'); setTimeout(() => el.classList.remove('pinned'), 900); }
-      if (currentVideoId) localStorage.setItem('letras_anchors_' + currentVideoId, JSON.stringify(anchors));
+      if (currentVideoId) storage.setItem('letras_anchors_' + currentVideoId, JSON.stringify(anchors));
       if (currentSongId) {
         fetch('/api/anchors', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1429,7 +1430,7 @@
     function loadAnchors(videoId, fromServer) {
       const ok = a => Array.isArray(a) && a.every(x => Array.isArray(x) && x.length === 2);
       try {
-        const mine = JSON.parse(localStorage.getItem('letras_anchors_' + videoId) || 'null');
+        const mine = JSON.parse(storage.getItem('letras_anchors_' + videoId) || 'null');
         if (ok(mine) && mine.length) return mine;
       } catch (e) {}
       return ok(fromServer) ? fromServer : [];
@@ -1438,14 +1439,14 @@
     function adjustOffset(delta) {
       syncOffset = Math.round((syncOffset + delta) * 10) / 10;
       document.getElementById('offset-display').textContent = (syncOffset >= 0 ? '+' : '') + syncOffset.toFixed(1) + 's';
-      if (currentVideoId) localStorage.setItem('letras_offset_' + currentVideoId, syncOffset);
+      if (currentVideoId) storage.setItem('letras_offset_' + currentVideoId, syncOffset);
       renderTabs();   // the notes belong to different lines now
       renderChords();
     }
 
     function loadOffset(videoId) {
-      const stored = localStorage.getItem('letras_offset_' + videoId);
-      syncOffset = stored !== null ? parseFloat(stored) : 0;
+      const stored = storage.getItem('letras_offset_' + videoId);
+      syncOffset = Number.isFinite(Number(stored)) ? Number(stored) : 0;
       document.getElementById('offset-display').textContent = (syncOffset >= 0 ? '+' : '') + syncOffset.toFixed(1) + 's';
     }
 
@@ -1455,6 +1456,10 @@
 
     function stopPlayer() {
       stopSync();
+      $('zen-sound').classList.remove('muted');
+      pendingVideoId = null;
+      clearTimeout(ytTimeout);
+      $('unmute-overlay').style.display = 'none';
       if (ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo();
       document.getElementById('yt-player-wrap').style.display = 'none';
     }
@@ -1495,12 +1500,13 @@
     }
 
     function renderCredits(data) {
+      const gen = loadGen;
       const labels = CREDITS_LABELS[data.lang] || CREDITS_LABELS.en;
       const lang = data.lang || 'en';
       const lyricist  = data.lyricist  || null;
       const composer  = data.composer  || null;
       const arranger  = data.arranger  || null;
-      const performer = data.performer || null;
+      const performer = data.performer || picks.find(song => song.v === currentVideoId)?.artist || null;
 
       const container = document.getElementById('song-credits');
       container.textContent = '';
@@ -1510,7 +1516,7 @@
         container.appendChild(document.createTextNode(`${label}: `));
         namesStr.split(/,\s*/).forEach((name, i) => {
           if (i > 0) container.appendChild(document.createTextNode(', '));
-          const span = document.createElement('span');
+          const span = document.createElement('button');
           span.className = 'credits-writer';
           span.textContent = name.trim();
           span.title = 'Wikipedia';
@@ -1519,7 +1525,7 @@
           span.addEventListener('mouseenter', () => {
             _cancelWikiClose();
             if (_isWikiOpen() && wikiCurrentKey === _wikiKey(subject)) return;
-            hoverTimer = setTimeout(() => { wikiHoverMode = true; openWikiModal(subject); }, 400);
+            hoverTimer = setTimeout(() => { if (gen !== loadGen) return; wikiHoverMode = true; openWikiModal(subject); }, 400);
           });
           span.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); _scheduleWikiClose(false); });
           span.onclick = () => { clearTimeout(hoverTimer); _cancelWikiClose(); wikiHoverMode = false; openWikiModal(subject); };
@@ -1553,7 +1559,7 @@
       songTitleEl.onmouseenter = () => {
         _cancelWikiClose();
         if (_isWikiOpen() && wikiCurrentKey === _wikiKey(songSubject)) return;
-        songTitleHoverTimer = setTimeout(() => { wikiHoverMode = true; openWikiModal(songSubject); }, 400);
+        songTitleHoverTimer = setTimeout(() => { if (gen !== loadGen) return; wikiHoverMode = true; openWikiModal(songSubject); }, 400);
       };
       songTitleEl.onmouseleave = () => { clearTimeout(songTitleHoverTimer); _scheduleWikiClose(false); };
       songTitleEl.onclick = () => { clearTimeout(songTitleHoverTimer); _cancelWikiClose(); wikiHoverMode = false; openWikiModal(songSubject); };
@@ -1581,6 +1587,7 @@
     }
 
     async function openWikiModal(subject) {
+      wikiOriginalText = null;
       wikiSongData = subject;
       const key = _wikiKey(subject);
       wikiCurrentKey = key;
@@ -1616,7 +1623,7 @@
         wikiCache[key] = data;
         _renderWikiData(data);
       } catch (e) {
-        document.getElementById('wiki-modal-body').textContent = 'Error loading Wikipedia.';
+        if (wikiCurrentKey === key) $('wiki-modal-body').textContent = 'Error loading Wikipedia.';
       }
     }
 
@@ -1639,6 +1646,8 @@
       _applyWikiOverlayMode();
     }
     function closeWikiModal() {
+      wikiCurrentKey = null;
+      _cancelWikiClose();
       const overlay = document.getElementById('wiki-modal-overlay');
       overlay.classList.remove('open');
       overlay.style.background = '';
@@ -1653,6 +1662,8 @@
 
     async function onWikiTranslate() {
       const lang = document.getElementById('wiki-translate-select').value;
+      const key = wikiCurrentKey;
+      const active = () => key === wikiCurrentKey && $('wiki-translate-select').value === lang;
       if (!wikiOriginalText) return;
       if (!lang) {
         document.getElementById('wiki-modal-body').textContent = wikiOriginalText;
@@ -1675,11 +1686,12 @@
           }),
         });
         const data = await res.json();
+        if (!active()) return;
         const result = data.translated || wikiOriginalText;
         wikiTranslationCache[lang] = result;
         document.getElementById('wiki-modal-body').textContent = result;
       } catch (e) {
-        document.getElementById('wiki-modal-body').textContent = wikiOriginalText;
+        if (active()) $('wiki-modal-body').textContent = wikiOriginalText;
       }
     }
 
@@ -1752,6 +1764,9 @@
     let _hintStage = null, _hintTimers = [];
 
     function showScreen(name) {
+      closeSuggest();
+      if (name !== 'results') invalidateSearch();
+      highlightView(name === 'search' ? libraryView : '');
       currentScreen = name;
       document.body.dataset.screen = name;
       ['search', 'results', 'player'].forEach(s => {
@@ -1760,8 +1775,7 @@
     }
 
     function pushNav(url) {
-      history.pushState({ letras: true }, '', url);
-      navDepth++;
+      history.pushState({ depth: ++navDepth, from: currentScreen }, '', url);
     }
 
     // Everything that must stop when the player screen is left
@@ -1769,6 +1783,8 @@
       loadGen++;
       if (currentScreen === 'player') { setStatus(''); _setHint(''); setProgress('hide'); }
       stopUrlUpdater();
+      clearTimeout(improveTimer);
+      resetPractice();
       stopPlayer();
       clearInterval(pollTimer);
       pollTimer = null;
@@ -1784,10 +1800,14 @@
       document.getElementById('ambient-bg').classList.remove('visible');
     }
 
-    function showSearch() {
+    function showSearch(view) {
       leavePlayer();
+      libraryView = ['history','favorites'].includes(view) ? view : 'discover';
+      document.body.dataset.view = libraryView;
+      $('searchInput').value = '';
       showScreen('search');
-      document.title = 'Letras';
+      document.title = libraryView === 'discover' ? 'Letras' :
+        (libraryView === 'history' ? 'History' : 'Favorites') + ' — Letras';
       setStatus('');
       setProgress('hide');
       renderRecent();
@@ -1796,6 +1816,7 @@
     function showResults() {
       leavePlayer();
       showScreen('results');
+      updateHearts();
       document.title = lastQuery ? lastQuery + ' — Letras' : 'Letras';
       setStatus('');
       setProgress('hide');
@@ -1806,7 +1827,7 @@
       if (location.pathname !== '/' || location.search) pushNav('/');
       input.value = '';
       showSearch();
-      if (!isMobile()) input.focus();
+      window.scrollTo(0,0);
     }
 
     // The player's Back button: the browser's own Back when this page has history to
@@ -1823,24 +1844,24 @@
       const pathMatch = window.location.pathname.match(/^\/song\/([^/?]+)/);
       const v = params.get('v') || (pathMatch && pathMatch[1]);
       const q = (params.get('q') || '').trim();
-      if (v) {
+      if (v && videoPattern.test(v)) {
         const known = lastResults.find(r => ytVideoId(r.url) === v) || recentSongs().find(r => r.v === v);
         const song = {
           url: `https://www.youtube.com/watch?v=${v}`,
           title: params.get('title') || (known && known.title) || '',
           duration: known && known.duration,
         };
-        selectSong(song, parseFloat(params.get('t') || '0'), params.get('lang') || '', false, false)
-          .then(() => { if (params.get('zen') === '1' && !isZen() && currentScreen === 'player') toggleZen(); });
+        selectSong(song, secondsFrom(params.get('t')), params.get('lang') || '', false, false);
+        if (isZen() !== (params.get('zen') === '1')) toggleZen();
       } else if (q) {
         document.getElementById('searchInput').value = q;
-        if (q === lastQuery && lastResults.length) showResults();
+        if (q === originalQuery && lastResults.length) showResults();
         else doSearch(false);
       } else {
-        showSearch();
+        showSearch(params.get('library'));
       }
     }
-    window.addEventListener('popstate', () => { navDepth = Math.max(0, navDepth - 1); route(); });
+    window.addEventListener('popstate', e => { navDepth = e.state?.depth || 0; route(); });
 
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1852,45 +1873,42 @@
       return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
     }
 
-    // Recently played — kept in this browser only
-    function recentSongs() {
-      try { return JSON.parse(localStorage.getItem('letras_recent') || '[]'); } catch (_) { return []; }
+    let _queryGen = 0, originalQuery = '', searchController;
+    function invalidateSearch() {
+      ++_queryGen;
+      searchController?.abort();
     }
-    function addRecent(v, title, duration) {
-      if (!v || !title) return;
-      const list = recentSongs().filter(r => r.v !== v);
-      list.unshift({ v, title, duration: duration || null });
-      try { localStorage.setItem('letras_recent', JSON.stringify(list.slice(0, 8))); } catch (_) {}
-    }
-    function renderRecent() {
-      const list = recentSongs();
-      const box = document.getElementById('recent-list');
-      document.getElementById('recent').classList.toggle('hidden', !list.length);
-      box.innerHTML = '';
-      list.forEach(r => {
-        const b = document.createElement('button');
-        b.className = 'recent-card';
-        b.innerHTML = `<img src="https://i.ytimg.com/vi/${encodeURIComponent(r.v)}/mqdefault.jpg" alt="" loading="lazy">` +
-          `<span dir="auto">${escapeHtml(r.title)}</span>`;
-        b.onclick = () => selectSong({ url: `https://www.youtube.com/watch?v=${r.v}`, title: r.title, duration: r.duration });
-        box.appendChild(b);
-      });
-    }
-
-    let _queryGen = 0;
     async function doSearch(push) {
       const input = document.getElementById('searchInput');
       const q = input.value.trim();
       if (!q) { input.focus(); return; }
       closeSuggest();
-      clearTimeout(suggestTimer);
+      const link = parseLink(q);
+      if (link) {
+        if (!link.v) {
+          setStatus('Paste a link to a single YouTube video, or search by song name.', true);
+          input.focus();
+          return;
+        }
+        input.blur();
+        selectSong({url: videoUrl(link.v), title: ''}, link.start, link.lang);
+        return;
+      }
+      invalidateSearch();
+      searchController = new AbortController();
       if (isMobile()) input.blur();     // let the keyboard get out of the way of the results
 
-      const gen = ++_queryGen;
+      const gen = _queryGen;
       if (push !== false && new URLSearchParams(location.search).get('q') !== q) {
         pushNav('/?q=' + encodeURIComponent(q));
       }
-      lastQuery = q;
+      lastQuery = originalQuery = q;
+      lastResults = [];
+      ++_searchGen;
+      $('retry-search').classList.add('hidden');
+      resetFilters();
+      $('related').classList.add('hidden');
+      window.scrollTo(0,0);
       // The results screen appears at once, with placeholder cards where the songs will land
       showResults();
       const grid = document.getElementById('results-grid');
@@ -1902,25 +1920,32 @@
       const slow = setTimeout(() => { if (gen === _queryGen) setStatus('Still searching — the server may be waking up…'); }, 6000);
 
       try {
-        const data = await fetchJson(`/api/search?q=${encodeURIComponent(q)}`);
+        const data = await fetchJson('/api/search?q=' + encodeURIComponent(q), searchController.signal);
         if (gen !== _queryGen) return;
         if (data.query) lastQuery = data.query;     // the server had to rephrase; more pages follow suit
         if (!data.results || data.results.length === 0) {
           grid.innerHTML = '';
           lastResults = [];
-          setStatus('No songs found. Try a different search.', true);
+          setStatus('No matches. Try fewer words or paste a YouTube link.');
         } else {
           setStatus('');
           renderResults(data.results);
-          document.getElementById('results-head').textContent = `Results for “${q}” — pick a version`;
+          $('filters').classList.remove('hidden');
+          $('results-head').textContent = 'Results for “' + q + '”';
+          if (data.query) {
+            $('related').textContent = 'No exact matches. Showing related results for “' + data.query + '”.';
+            $('related').classList.remove('hidden');
+          }
           nextOffset = data.next ?? null;
+          refreshFilters();
           if (nextOffset === null) setResultsEnd(data.capped ? 'capped' : 'end');
           else setTimeout(maybeLoadMore, 0);   // a tall screen may already show the bottom
         }
       } catch (e) {
         if (gen !== _queryGen) return;
         grid.innerHTML = '';
-        setStatus(e.message + '.', true);
+        $('retry-search').classList.remove('hidden');
+        setStatus(e.message, true);
       } finally {
         clearTimeout(slow);
         if (gen === _queryGen) setProgress('hide');
@@ -1930,17 +1955,22 @@
     // GET some JSON, patiently: while a new version of the server goes up it answers 502 for
     // a few seconds, and phones drop connections. Three tries before giving up, in words
     // a person can read.
-    async function fetchJson(url, tries = 3) {
+    async function fetchJson(url, signal, tries = 3) {
       let last = 'No answer from the server. Check your connection and try again';
       for (let i = 0; i < tries; i++) {
         if (i) await new Promise(r => setTimeout(r, 1500 * i));
         try {
-          const res = await fetch(url);
+          if (signal.aborted) return {};
+          const res = await fetch(url, {signal});
+          if (res.status === 503 && res.headers.get('content-type')?.includes('application/json')) {
+            last = (await res.json()).error || last;
+            break;
+          }
           if (res.status >= 502 && res.status <= 504) { last = 'The server is restarting. Try again in a moment'; continue; }
           if (!res.ok) throw new Error('The server answered with an error (' + res.status + ')');
           return await res.json();
         } catch (e) {
-          if (/server answered/.test(e.message)) throw e;
+          if (signal.aborted || /server answered/.test(e.message)) throw e;
         }
       }
       throw new Error(last);
@@ -1966,6 +1996,7 @@
     }
 
     function maybeLoadMore() {
+      if (resultsFilter !== 'all') return;
       if (currentScreen !== 'results' || nextOffset === null || loadingMore) return;
       const sentinel = document.getElementById('results-end');
       if (sentinel.classList.contains('error')) return;
@@ -1975,7 +2006,8 @@
     async function loadMoreResults() {
       if (nextOffset === null || loadingMore) return;
       loadingMore = true;
-      const gen = _queryGen, q = lastQuery;
+      refreshFilters();
+      const gen = _searchGen, q = lastQuery;
       const grid = document.getElementById('results-grid');
       grid.insertAdjacentHTML('beforeend', Array(4).fill(SKELETON_CARD).join(''));
       const dropSkeletons = () => grid.querySelectorAll('.is-skeleton').forEach(el => el.remove());
@@ -1983,20 +2015,25 @@
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&offset=${nextOffset}`);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        if (gen !== _queryGen) return;
+        if (gen !== _searchGen) return;
         dropSkeletons();
         const seen = new Set(lastResults.map(r => r.url));
-        const fresh = (data.results || []).filter(r => !seen.has(r.url));
+        const fresh = (data.results || []).filter(r => {
+          if (seen.has(r.url)) return false;
+          seen.add(r.url);
+          return true;
+        });
         if (fresh.length) renderResults(fresh, true);
         nextOffset = data.next ?? null;
         if (nextOffset === null) setResultsEnd(data.capped ? 'capped' : 'end');
       } catch (e) {
-        if (gen !== _queryGen) return;
+        if (gen !== _searchGen) return;
         dropSkeletons();
         setResultsEnd('error');
       } finally {
-        if (gen === _queryGen) {
+        if (gen === _searchGen) {
           loadingMore = false;
+          refreshFilters();
           setTimeout(maybeLoadMore, 0);   // a page of repeats adds nothing: fetch the next one
         }
       }
@@ -2005,10 +2042,10 @@
     window.addEventListener('resize', maybeLoadMore);
 
     const BADGES = {
-      synced:  { cls: 'badge-synced',  label: '♪ Synced lyrics' },
-      plain:   { cls: 'badge-plain',   label: '♪ Lyrics' },
-      none:    { cls: 'badge-none',    label: '? Unknown' },
-      pending: { cls: 'badge-pending', label: '⋯ Checking' },
+      synced:  { cls: 'badge-synced',  label: 'Synced lyrics' },
+      plain:   { cls: 'badge-plain',   label: 'Lyrics' },
+      none:    { cls: 'badge-none',    label: 'Unconfirmed' },
+      pending: { cls: 'badge-pending', label: 'Checking…' },
     };
     let _searchGen = 0;   // invalidates in-flight badge checks from a previous search
 
@@ -2019,6 +2056,8 @@
       const el = card.querySelector('.song-card-badge');
       el.className = 'song-card-badge ' + badge.cls;
       el.textContent = badge.label;
+      card.dataset.lyrics = status;
+      if (card.isConnected) refreshFilters();
     }
 
     function renderResults(results, append = false) {
@@ -2030,9 +2069,7 @@
       const pendingChecks = [];
       results.forEach(r => {
         const status = r.lrc_status || (r.has_lrc ? 'synced' : 'none');
-        const card = document.createElement('div');
-        card.setAttribute('role', 'button');
-        card.tabIndex = 0;
+        const card = document.createElement('button');
         const dur = fmtDuration(r.duration);
         card.innerHTML = `
           <div class="song-card-thumb">
@@ -2045,11 +2082,14 @@
         card.title = r.title;
         _applyCardStatus(card, status);
         card.onclick = () => selectSong(r);
-        card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectSong(r); } };
-        grid.appendChild(card);
+        const item = document.createElement('article');
+        item.className = 'result-item';
+        item.append(card, heartFor({v: ytVideoId(r.url), title: r.title, duration: r.duration}));
+        grid.appendChild(item);
         if (status === 'pending') pendingChecks.push({ r, card });
       });
 
+      updateHearts();
       // Badges resolve in the background — the results screen shows instantly.
       // Checks run 3 at a time in card order, so the top row resolves first
       // instead of all 8 competing for the server's LRClib budget.
@@ -2084,9 +2124,14 @@
     async function selectSong(song, startTime = 0, autoLang = '', isFallback = false, push = true) {
       // A deliberate pick starts the "which uploads have we ruled out" list over.
       if (!isFallback) triedVideoIds = [];
-      const gen = ++loadGen;
       const videoId = ytVideoId(song.url);
-      if (push && videoId && !isFallback) pushNav('/song/' + videoId);
+      if (!videoId) { setStatus('Invalid YouTube video link.', true); return; }
+      const gen = ++loadGen;
+      stopUrlUpdater();
+      closeShareMenu();
+      $('translate-select').value = '';
+      clearTimeout(improveTimer);
+      if (push && !isFallback) pushNav('/song/' + videoId + (startTime > 0 ? '?t=' + startTime : ''));
       else if (isFallback && videoId) history.replaceState(history.state, '', '/song/' + videoId);
       hideEmbedBlocked();
       closeWikiModal();
@@ -2101,13 +2146,19 @@
       isEstimated = false; estReady = false; anchors = [];
       songDurationHint = Number(song.duration) || 0;
       currentSongId = null;
+      currentTranslations = {};
       currentSongTitle = song.title || '';
+      $('song-title').onclick = $('song-title').onmouseenter = $('song-title').onmouseleave = null;
+      $('player-top').scrollTop = 0;
       renderLyricsSkeleton();
+      resetPractice();
+      toggleTools(false);
       stopSync();
       pendingSeekTime = startTime;
 
       // The music starts right away; the lyrics catch up when they arrive
       currentVideoId = videoId;
+      updateHearts();
       loadOffset(videoId);
       resetTabs();
       resetChords();
@@ -2125,13 +2176,13 @@
 
       clearInterval(pollTimer);
       pollTimer = null;
-      clearTimeout(improveTimer);
+      let finished = false;
       fetch('/api/job_id', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: song.url })
       }).then(r => r.json()).then(j => {
-        if (gen !== loadGen || !j.id) return;
+        if (finished || gen !== loadGen || !j.id) return;
         pollTimer = setInterval(async () => {
           try {
             const r = await fetch(`/api/status/${j.id}`);
@@ -2142,6 +2193,7 @@
       }).catch(() => {});
 
       const finish = () => {
+        finished = true;
         clearInterval(pollTimer);
         pollTimer = null;
         _clearHintTimers();
@@ -2161,10 +2213,10 @@
 
         setProgress('full');
         applySongData(data, song, videoId);
-        if (segments.length) addRecent(videoId, currentSongTitle, song.duration);
+        addRecent(videoId, currentSongTitle, song.duration);
         if (autoLang && segments.length) {
           document.getElementById('translate-select').value = autoLang;
-          await onTranslateLangChange();
+          onTranslateLangChange();
         }
         startUrlUpdater();
         setTimeout(() => { if (gen === loadGen) setProgress('hide'); }, 600);
@@ -2182,6 +2234,7 @@
     async function fetchSong(song, gen) {
       let lastError;
       for (let attempt = 0; attempt < 4; attempt++) {
+        if (gen !== loadGen) return {};
         if (attempt) {
           workCard(document.getElementById('lyrics-work'),
             { title: 'Finding the lyrics…', detail: 'The server did not answer. Trying again…' });
@@ -2215,8 +2268,10 @@
       currentSongTitle = data.title || song.title || '';
       currentLyricsSource = data.source || '';
       currentHelperVersion = data.helper_version || 0;
-      document.getElementById('song-title').textContent = currentSongTitle;
+      $('song-title').textContent = picks.find(s => s.v === videoId)?.name || currentSongTitle;
       document.title = currentSongTitle ? currentSongTitle + ' — Letras' : 'Letras';
+      updateHearts();
+      setLoop(-1);
       renderCredits(data);
       console.log('[Letras] Lyrics source:', data.source || 'unknown', data.timing ? '(timing: ' + data.timing + ')' : '');
       renderLyrics(segments, isSynced);
@@ -2230,7 +2285,7 @@
       renderChords();
 
       currentSongId = data.id;
-      currentTranslations = {};
+      currentTranslations = data.translations || {};
       const sel = document.getElementById('translate-select');
       sel.value = '';
       sel.classList.remove('on');
@@ -2247,8 +2302,9 @@
     var improveTimer = null;
 
     async function watchLyricsLine(song, videoId, gen, rounds) {
+      if (gen !== loadGen) return;
       clearTimeout(improveTimer);
-      const again = ms => { improveTimer = setTimeout(() => watchLyricsLine(song, videoId, gen, rounds), ms); };
+      const again = ms => { if (gen !== loadGen) return; improveTimer = setTimeout(() => watchLyricsLine(song, videoId, gen, rounds), ms); };
       const host = () => document.getElementById('lyrics-work');
       const had = segments.length > 0;
       let r;
@@ -2301,7 +2357,7 @@
       if (better) {
         const lang = document.getElementById('translate-select').value;
         applySongData(data, song, videoId);
-        if (segments.length) addRecent(videoId, currentSongTitle, song.duration);
+        addRecent(videoId, currentSongTitle, song.duration);
         workCard(host(), redone ? { state: 'done', title: 'These lyrics were just improved', detail: '' }
           : { state: 'done', title: had ? 'The lyrics now follow the singing' : 'Lyrics written down by ear',
               detail: had ? '' : 'A computer wrote these by listening, so expect some wrong words.' });
@@ -2316,12 +2372,8 @@
         rounds++;
         return again(2000);
       }
+      document.getElementById('no-lyrics')?.classList.remove('waiting');
       workCard(host(), null);
-    }
-
-    function ytVideoId(url) {
-      const m = url.match(/[?&]v=([^&]+)/);
-      return m ? m[1] : null;
     }
 
     function _clearHintTimers() {
@@ -2478,11 +2530,21 @@
         if (synced || isEstimated) {
           // Click a line to jump the song there (but not while selecting text to copy).
           // With estimated timing the click says the opposite: the song is at this line now.
+          div.tabIndex = si === 0 ? 0 : -1;
+          div.setAttribute('role', 'button');
+          div.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              div.click();
+            }
+          });
           div.addEventListener('click', () => {
             if (String(window.getSelection())) return;
             if (isEstimated) { anchorLine(si); return; }
             if (!ytPlayer || typeof ytPlayer.seekTo !== 'function') return;
-            userScrollUntil = 0;
+            setLoop(-1);
+            followLine();
             ytPlayer.seekTo(Math.max(0, seg.start - syncOffset), true);
             if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
           });
@@ -2493,7 +2555,7 @@
 
     // From a song with no lyrics: back to the list of versions, searching for it if needed
     function otherVersions() {
-      if (lastResults.length && lastQuery) {
+      if (lastResults.some(r => ytVideoId(r.url) === currentVideoId) && history.state?.from === "results") {
         if (navDepth > 0) { history.back(); return; }
         pushNav('/?q=' + encodeURIComponent(lastQuery));
         showResults();
@@ -2525,41 +2587,46 @@
     }
 
     async function onTranslateLangChange() {
-      const lang = document.getElementById('translate-select').value;
-      document.getElementById('translate-select').classList.toggle('on', !!lang);
+      const select = $('translate-select');
+      const lang = select.value, id = currentSongId, cache = currentTranslations;
+      const active = () => currentScreen === 'player' && cache === currentTranslations && select.value === lang;
+      select.classList.toggle('on', !!lang);
       updateUrl();
-      if (!lang) { hideTranslations(); return; }
-      if (currentTranslations[lang]) { showTranslations(currentTranslations[lang]); return; }
-
+      hideTranslations();
+      setStatus('');
+      if (!lang) return;
+      const show = lines => {
+        showTranslations(lines);
+        if (Date.now() > userScrollUntil) followLine();
+      };
+      if (Array.isArray(cache[lang])) { show(cache[lang]); return; }
       setStatus('Translating…');
       try {
         const res = await fetch('/api/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ song_id: currentSongId, target_lang: lang })
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ song_id: id, target_lang: lang })
         });
         const data = await res.json();
+        if (!active()) return;
         let translations = data.translations;
-        if (data.error) {
-          // The server got blocked by Google; translate from the browser, then cache it on the server
-          if (!data.lines) { setStatus('Translation failed: ' + data.error, true); return; }
-          try {
-            translations = await translateInBrowser(data.lines, data.source_lang, lang);
-          } catch (e) {
-            setStatus('Translation failed: ' + e.message, true);
-            return;
-          }
+        if (data.error && data.lines) {
+          translations = await translateInBrowser(data.lines, data.source_lang, lang);
+          if (!active()) return;
           fetch('/api/translate/save', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ song_id: currentSongId, target_lang: lang, translations })
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ song_id: id, target_lang: lang, translations, originals: data.lines })
           }).catch(() => {});
         }
+        if (!Array.isArray(translations) || translations.length !== segments.length) throw new Error();
+        cache[lang] = translations;
         setStatus('');
-        currentTranslations[lang] = translations;
-        showTranslations(translations);
-      } catch (e) {
-        setStatus('Translation error: ' + e.message, true);
+        show(translations);
+      } catch {
+        if (!active()) return;
+        select.value = '';
+        select.classList.remove('on');
+        updateUrl();
+        setStatus('Translation unavailable. Select the language to retry.', true);
       }
     }
 
@@ -2617,7 +2684,13 @@
         if (segIdx >= 0) {
           const el = document.getElementById(`seg-${segIdx}`);
           el?.classList.add('active');
-          if (Date.now() > userScrollUntil) el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const previous = $('seg-' + Math.max(0, lastSegIdx));
+          if (previous && previous !== el) previous.tabIndex = -1;
+          if (el) el.tabIndex = 0;
+          if (Date.now() > userScrollUntil) centerLine(el);
+        } else {
+          if ($('seg-0')) $('seg-0').tabIndex = 0;
+          if (Date.now() > userScrollUntil) $('lyrics').scrollTo({top: 0, behavior: motion()});
         }
         if (lastSegIdx >= 0) {
           document.getElementById(`seg-${lastSegIdx}`)?.querySelectorAll('.word')
@@ -2655,10 +2728,10 @@
     }
 
     function updateUrl() {
-      if (!currentVideoId) return;
+      if (!currentVideoId || pendingSeekTime || !ytPlayer?.getCurrentTime) return;
       const params = new URLSearchParams();
       if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
-        const t = Math.floor(ytPlayer.getCurrentTime());
+        const t = Math.floor(pendingSeekTime || ytPlayer.getCurrentTime());
         if (t > 0) params.set('t', t);
       }
       const lang = document.getElementById('translate-select').value;
@@ -2666,7 +2739,7 @@
       if (isZen()) params.set('zen', '1');
       const base = '/song/' + currentVideoId;
       const qs = params.toString();
-      history.replaceState(null, '', qs ? base + '?' + qs : base);
+      history.replaceState(history.state, '', qs ? base + '?' + qs : base);
     }
 
     function startUrlUpdater() {
@@ -2682,7 +2755,7 @@
       if (!currentVideoId) return window.location.href;
       const params = new URLSearchParams();
       if (withTime && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
-        const t = Math.floor(ytPlayer.getCurrentTime());
+        const t = Math.floor(pendingSeekTime || ytPlayer.getCurrentTime());
         if (t > 0) params.set('t', t);
       }
       const lang = document.getElementById('translate-select').value;
@@ -2698,13 +2771,20 @@
       try {
         await navigator.clipboard.writeText(url);
       } catch (_) {
-        const inp = document.createElement('input');
+        const inp = document.createElement('textarea');
         inp.value = url;
         document.body.appendChild(inp);
         inp.select();
-        document.execCommand('copy');
-        document.body.removeChild(inp);
+        try {
+          if (!document.execCommand('copy')) throw new Error();
+        } catch {
+          setStatus('Clipboard unavailable. Select the text and copy it manually.', true);
+          return;
+        } finally {
+          inp.remove();
+        }
       }
+      if (el.classList.contains('copied')) return;
       const orig = el.textContent;
       el.textContent = label;
       el.classList.add('copied');
@@ -2712,6 +2792,7 @@
     }
 
     function toggleZen() {
+      closeShareMenu();
       const player = document.getElementById('screen-player');
       player.classList.toggle('zen');
       renderChords();   // the words changed size, and the chord rows are cut to their width
@@ -2723,14 +2804,13 @@
       updateUrl();
       // The layout just changed under the reader: bring the current line back to the middle
       userScrollUntil = 0;
-      requestAnimationFrame(() => document.querySelector('#lyrics .segment.active')
-        ?.scrollIntoView({ behavior: 'auto', block: 'center' }));
+      requestAnimationFrame(followLine);
     }
     function isZen() {
       return document.getElementById('screen-player').classList.contains('zen');
     }
     function onZenKeydown(e) {
-      if (e.key === 'Escape') toggleZen();
+      if (!e.defaultPrevented && e.key === 'Escape' && !$('shortcuts').open) toggleZen();
     }
 
     // Download the lyrics as a Word document, with the translation currently on screen.
@@ -2780,10 +2860,11 @@
     function toggleShareMenu(e) {
       e.stopPropagation();
       const menu = document.getElementById('share-menu');
-      menu.classList.toggle('open');
+      $('share-btn').setAttribute('aria-expanded', String(menu.classList.toggle('open')));
     }
     function closeShareMenu() {
-      document.getElementById('share-menu').classList.remove('open');
+      $('share-btn').setAttribute('aria-expanded', 'false');
+      $('share-menu').classList.remove('open');
     }
     document.addEventListener('click', function(e) {
       if (!document.getElementById('share-wrap').contains(e.target)) closeShareMenu();
@@ -2830,21 +2911,17 @@
     function updateShareFromHere() {
       const el = document.getElementById('share-from-here');
       if (!currentVideoId || !ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
-      const t = Math.floor(ytPlayer.getCurrentTime());
+      const t = Math.floor(pendingSeekTime || ytPlayer.getCurrentTime());
       if (!el.classList.contains('copied')) {
-        el.textContent = `⏱ Copy link from here (${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')})`;
+        el.textContent = `Copy link from here (${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')})`;
       }
     }
 
-    window.addEventListener('load', () => {
-      renderRecent();
-      route();
-      if (currentScreen === 'search' && !isMobile()) document.getElementById('searchInput').focus();
-    });
+    document.addEventListener('DOMContentLoaded', route);
 
     // The reader took the scroll wheel: leave the lyrics where they put them for a few seconds
     ['wheel', 'touchmove'].forEach(ev =>
-      document.getElementById('lyrics').addEventListener(ev, () => { userScrollUntil = Date.now() + 4000; }, { passive: true }));
+      document.getElementById('lyrics').addEventListener(ev, holdScroll, { passive: true }));
 
     // Autocomplete
     var suggestTimer = null;
@@ -2852,7 +2929,11 @@
     var suggestOrigQuery = '';
 
     function closeSuggest() {
-      document.getElementById('suggest-list').classList.remove('open');
+      clearTimeout(suggestTimer);
+      suggestOrigQuery = '';
+      $('searchInput').setAttribute('aria-expanded', 'false');
+      $('searchInput').removeAttribute('aria-activedescendant');
+      $('suggest-list').classList.remove('open');
       suggestActive = -1;
     }
 
@@ -2861,12 +2942,15 @@
       if (!items.length) { closeSuggest(); return; }
       list.innerHTML = items.map(function(s, i) {
         var esc = s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        return '<div class="suggest-item" dir="auto" data-idx="' + i + '"><span class="suggest-icon">&#x1F50D;</span>' + esc + '</div>';
+        return '<div class="suggest-item" dir="auto" data-idx="' + i + '"><span class="suggest-icon">' + icon('search') + '</span>' + esc + '</div>';
       }).join('');
+      $('searchInput').setAttribute('aria-expanded', 'true');
       list._items = items;
       suggestActive = -1;
       list.classList.add('open');
       list.querySelectorAll('.suggest-item').forEach(function(el) {
+        el.id = 'suggest-' + el.dataset.idx;
+        el.setAttribute('role', 'option');
         el.addEventListener('mousedown', function(e) {
           e.preventDefault();
           chooseSuggest(parseInt(el.dataset.idx));
@@ -2888,19 +2972,26 @@
       var items = list._items || [];
       list.querySelectorAll('.suggest-item').forEach(function(el, i) {
         el.classList.toggle('active', i === suggestActive);
+        el.setAttribute('aria-selected', String(i === suggestActive));
+        if (i === suggestActive) el.scrollIntoView({block: 'nearest'});
       });
+      $('searchInput').removeAttribute('aria-activedescendant');
       if (suggestActive >= 0 && items[suggestActive] !== undefined) {
+        $('searchInput').setAttribute('aria-activedescendant', 'suggest-' + suggestActive);
         document.getElementById('searchInput').value = items[suggestActive];
       } else {
         document.getElementById('searchInput').value = suggestOrigQuery;
       }
     }
 
-    document.getElementById('searchInput').addEventListener('input', function() {
+    $('searchInput').addEventListener('blur', closeSuggest);
+    $('searchInput').addEventListener('input', function() {
+      closeSuggest();
+      if (currentScreen === 'search') setStatus('');
       var q = this.value.trim();
       suggestOrigQuery = q;
       clearTimeout(suggestTimer);
-      if (!q) { closeSuggest(); return; }
+      if (!q || parseLink(q)) { closeSuggest(); return; }
       suggestTimer = setTimeout(async function() {
         try {
           var asked = suggestOrigQuery;
@@ -2909,12 +3000,13 @@
           if (asked === suggestOrigQuery && document.activeElement === document.getElementById('searchInput')) {
             openSuggest(data.suggestions || []);
           }
-        } catch(e) { closeSuggest(); }
+        } catch(e) { if (asked === suggestOrigQuery) closeSuggest(); }
       }, 220);
     });
 
     document.getElementById('searchInput').addEventListener('keydown', function(e) {
       var list = document.getElementById('suggest-list');
+      if (e.isComposing) return;
       var isOpen = list.classList.contains('open');
       var items = list._items || [];
       if (isOpen && items.length) {
@@ -2952,32 +3044,36 @@
 
     // "/" jumps to the search box from anywhere outside the player
     document.addEventListener('keydown', e => {
-      if (e.key !== '/' || currentScreen === 'player' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ($('shortcuts').open || e.key !== '/' || currentScreen === 'player' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       e.preventDefault();
       const input = document.getElementById('searchInput');
       input.focus();
+      input.scrollIntoView({block: 'center'});
       input.select();
     });
 
     document.addEventListener('keydown', e => {
-      if (currentScreen !== 'player') return;
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
-      if (e.key === ' ') {
+      if (currentScreen !== 'player' || $('shortcuts').open || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && (_isWikiOpen() || $('share-menu').classList.contains('open'))) {
         e.preventDefault();
-        if (ytPlayer && ytPlayer.getPlayerState) {
-          if (ytPlayer.getPlayerState() === 1) ytPlayer.pauseVideo();
-          else ytPlayer.playVideo();
-        }
+        if (_isWikiOpen()) closeWikiModal();
+        else { closeShareMenu(); $('share-btn').focus(); }
+        return;
       }
+      if (_isWikiOpen()) return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
+      if (e.key === ' ' && !e.target.closest('button,a')) {
+        e.preventDefault();
+        togglePlay();
+      }
+      if (e.key.toLowerCase() === 'r') toggleRepeat();
       // Up/Down and Left/Right both step one lyric line at a time.
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         jumpLine(e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1);
       }
-      // YouTube's own f/m shortcuts die with the focus grab below, so the app answers them
-      // itself. Fullscreen covers the whole page (video AND lyrics), unlike YouTube's.
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Fullscreen covers video and lyrics together.
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
@@ -3025,7 +3121,8 @@
         else break;
       }
       if (!isSynced && !estReady) return;
-      userScrollUntil = 0;
+      followLine();
+      setLoop(-1);
       const next = Math.max(0, Math.min(segments.length - 1, idx + delta));
       ytPlayer.seekTo(Math.max(0, segments[next].start - syncOffset), true);
     }
@@ -3035,7 +3132,7 @@
     // The server hands over the chords as [start, duration, root, quality]. Names and shapes
     // are worked out here, so moving the capo is instant. A chord sits above the lyric line
     // it is played under, spaced by its timing; chords between lines get a row of their own.
-    var chordsOn = localStorage.getItem('letras_chords') === '1';
+    var chordsOn = storage.getItem('letras_chords') === '1';
     var chordsData = null;      // {chords, fit, ...} for the current video
     var chordsCapo = 0;
     var chordsPoll = null;
@@ -3065,11 +3162,13 @@
     }
 
     function resetChords() {
+      scheduleCenter();
       clearTimeout(chordsPoll); chordsPoll = null;
       clearInterval(chordsTimer); chordsTimer = null;
       chordsData = null; chordEls = []; chordNow = -2;
       document.querySelectorAll('.chord-row, #chords-block').forEach(el => el.remove());
       document.getElementById('chords-btn').classList.toggle('on', chordsOn);
+      $('chords-btn').setAttribute('aria-pressed', String(chordsOn));
       document.getElementById('chords-bar').classList.toggle('hidden', !chordsOn || !currentVideoId);
       document.getElementById('chords-strip').classList.add('hidden');
       document.getElementById('chords-capo').classList.add('off');
@@ -3079,7 +3178,8 @@
 
     function toggleChords() {
       chordsOn = !chordsOn;
-      localStorage.setItem('letras_chords', chordsOn ? '1' : '0');
+      if (!chordsOn && !tabsOn) toggleTools(false);
+      storage.setItem('letras_chords', chordsOn ? '1' : '0');
       resetChords();
     }
 
@@ -3207,10 +3307,10 @@
         });
       }
       renderShapes();
+      scheduleCenter();
 
-      let msg = 'Guitar chords, worked out by ear from the recording — expect a wrong one here and there. ';
-      if (chordsCapo > 0) msg += 'Capo on fret ' + chordsCapo + ': these shapes sound in the recording’s key. ';
-      if (Math.abs(chordsData.tuning) > 0.2) msg += 'The recording is tuned a little off standard pitch, so playing along will sound slightly out. ';
+      let msg = 'Estimated chords';
+      if (Math.abs(chordsData.tuning) > 0.2) msg += ' · Nonstandard tuning';
       chordsStatus(msg);
       document.getElementById('chords-capo').classList.remove('off');
       document.getElementById('chords-capo-label').textContent =
@@ -3229,8 +3329,8 @@
       if (!chordsData) return;
       chordsCapo = delta === null ? chordsData.fit.capo : Math.min(11, Math.max(0, chordsCapo + delta));
       if (currentVideoId) {
-        if (chordsCapo === chordsData.fit.capo) localStorage.removeItem('letras_capo_' + currentVideoId);
-        else localStorage.setItem('letras_capo_' + currentVideoId, chordsCapo);
+        if (chordsCapo === chordsData.fit.capo) storage.removeItem('letras_capo_' + currentVideoId);
+        else storage.setItem('letras_capo_' + currentVideoId, chordsCapo);
       }
       renderChords();
     }
@@ -3297,7 +3397,7 @@
       if (loose && !isSynced && !isEstimated && Date.now() > userScrollUntil) {
         const row = chordEls[idx][0].parentNode;
         const before = chordEls[chordNow] && chordEls[chordNow][0] && chordEls[chordNow][0].parentNode;
-        if (row !== before) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (row !== before) centerLine(row);
       }
       chordNow = idx;
       // in the strip: the shape being played, and the one to get ready for
@@ -3322,7 +3422,7 @@
     // The server hands over the melody as notes [start, duration, midi]. Fingerings are
     // worked out here, so shifting the key is instant. Notes sit under the lyric line they
     // are sung on; with no timed lyrics they form their own block of phrases.
-    var tabsOn = localStorage.getItem('letras_tabs') === '1';
+    var tabsOn = storage.getItem('letras_tabs') === '1';
     var tabsData = null;        // {notes, fit, ...} for the current video
     var tabsShift = 0;          // semitones added to the melody before fingering it
     var tabsPoll = null;
@@ -3339,12 +3439,14 @@
     };
 
     function resetTabs() {
+      scheduleCenter();
       clearTimeout(tabsPoll); tabsPoll = null;
       cancelAnimationFrame(tabRaf); tabRaf = 0;
       setTabSound('song');
       tabsData = null; tabEls = []; tabNow = -1;
       document.querySelectorAll('.tab-row, #tabs-block').forEach(el => el.remove());
       document.getElementById('tabs-btn').classList.toggle('on', tabsOn);
+      $('tabs-btn').setAttribute('aria-pressed', String(tabsOn));
       document.getElementById('tabs-bar').classList.toggle('hidden', !tabsOn || !currentVideoId);
       document.getElementById('tabs-key').classList.add('off');
       document.getElementById('tabs-status').textContent = '';
@@ -3353,7 +3455,8 @@
 
     function toggleTabs() {
       tabsOn = !tabsOn;
-      localStorage.setItem('letras_tabs', tabsOn ? '1' : '0');
+      if (!chordsOn && !tabsOn) toggleTools(false);
+      storage.setItem('letras_tabs', tabsOn ? '1' : '0');
       resetTabs();
     }
 
@@ -3376,7 +3479,7 @@
                 on: () => chordsOn, setPoll: t => { chordsPoll = t; }, poll: () => chordsPoll,
                 ready: r => {
                   chordsData = r.chords;
-                  const saved = localStorage.getItem('letras_capo_' + currentVideoId);
+                  const saved = storage.getItem('letras_capo_' + currentVideoId);
                   chordsCapo = saved !== null ? parseInt(saved, 10) : chordsData.fit.capo;
                   renderChords();
                 } },
@@ -3384,7 +3487,7 @@
               on: () => tabsOn, setPoll: t => { tabsPoll = t; }, poll: () => tabsPoll,
               ready: r => {
                 tabsData = r.tabs;
-                const saved = localStorage.getItem('letras_tabshift_' + currentVideoId);
+                const saved = storage.getItem('letras_tabshift_' + currentVideoId);
                 tabsShift = saved !== null ? parseInt(saved, 10) : tabsData.fit.shift;
                 renderTabs();
               } },
@@ -3393,6 +3496,7 @@
     async function loadListen(kind, start = false) {
       const spec = LISTEN[kind];
       const videoId = currentVideoId;
+      const run = spec.run = Symbol();
       const host = document.getElementById(kind + '-status');
       clearTimeout(spec.poll()); spec.setPoll(null);
       const again = ms => spec.setPoll(setTimeout(() => loadListen(kind), ms));
@@ -3403,7 +3507,7 @@
       } catch (e) {
         r = null;       // the server is restarting or the connection dropped: keep the card, ask again
       }
-      if (videoId !== currentVideoId || !spec.on()) return;
+      if (run !== spec.run || videoId !== currentVideoId || !spec.on()) return;
       if (!r) {
         if (!host.querySelector('.work')) {
           workCard(host, { title: 'Getting the ' + spec.what + '…', detail: 'Waiting for the server to answer' });
@@ -3538,12 +3642,10 @@
 
       const shift = ((tabsShift % 12) + 12) % 12;
       const fit = tabsData.fit;
-      let msg = 'Whistle tabs, worked out by ear from the recording — expect a wrong note here and there. Orange notes were moved an octave to fit. ';
-      msg += shift === 0
-        ? 'In the song’s own key: play along on a D whistle.'
-        : 'Moved to sit well on a D whistle; to play along with the recording you need a ' +
-          NOTE_NAMES[((2 - shift) % 12 + 12) % 12] + ' whistle.';
+      const key = NOTE_NAMES[((2 - shift) % 12 + 12) % 12];
+      const msg = key + ' whistle · Estimated notes, orange indicates an octave shift';
       tabsStatus(msg);
+      scheduleCenter();
       document.getElementById('tabs-key').classList.remove('off');
       const d = tabsShift - fit.shift;
       document.getElementById('tabs-shift').textContent = d === 0 ? 'Key: suggested' : 'Key: ' + (d > 0 ? '+' : '') + d;
@@ -3554,8 +3656,8 @@
       if (!tabsData) return;
       tabsShift = delta === null ? tabsData.fit.shift : tabsShift + delta;
       if (currentVideoId) {
-        if (tabsShift === tabsData.fit.shift) localStorage.removeItem('letras_tabshift_' + currentVideoId);
-        else localStorage.setItem('letras_tabshift_' + currentVideoId, tabsShift);
+        if (tabsShift === tabsData.fit.shift) storage.removeItem('letras_tabshift_' + currentVideoId);
+        else storage.setItem('letras_tabshift_' + currentVideoId, tabsShift);
       }
       renderTabs();
     }
@@ -3594,7 +3696,7 @@
         const loose = el.parentNode.classList.contains('loose');
         if (loose && !isEstimated && Date.now() > userScrollUntil &&
             (tabNow < 0 || !tabEls[tabNow] || tabEls[tabNow].parentNode !== el.parentNode)) {
-          el.parentNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          centerLine(el.parentNode);
         }
       }
       tabNow = idx;
@@ -3709,15 +3811,6 @@
       w.depth.gain.setTargetAtTime(9, now + 0.3, 0.2);
     }
 
-    // Clicking the video moves keyboard focus into the YouTube iframe, and from that moment
-    // every keystroke belongs to YouTube instead of to us — which is what silently killed the
-    // line arrows mid-song. Take focus back the moment the iframe grabs it.
-    window.addEventListener('blur', function() {
-      const el = document.activeElement;
-      if (el && el.tagName === 'IFRAME' && el.id === 'yt-player') {
-        setTimeout(function() { el.blur(); }, 0);
-      }
-    });
   </script>
 
 

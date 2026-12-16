@@ -1,54 +1,39 @@
 # 🎤 Letras — YouTube Lyrics Player
 
-Paste any YouTube link → get real-time synchronized lyrics with word-level highlighting.
+Play a YouTube song with lyrics, translations, guitar chords and tin whistle tabs.
 
-**[Live demo →](https://fun-production-d221.up.railway.app/)**
+[Live demo](https://fun-production-d221.up.railway.app/)
 
----
+## Listening and practice
 
-## What it does
+- Search by artist or song, paste a single YouTube video link, or play one of the 12 featured songs. Links from YouTube Music, Shorts, mobile and youtu.be work, including timestamps such as `?t=1m10s`.
+- Choose **With lyrics** or **Synced** to filter the results already loaded. Use **Check more versions** for another page. An unconfirmed result may still have lyrics in the video description or captions. Related results show the alternate query.
+- Select a heart to save a favorite. Favorites, the last 30 opened songs with a known title, lyric size, instrument preferences and per-song offsets stay in this browser. Clear recent songs from History.
+- Click a timed line to seek. When timing is estimated, tap the line being sung to correct the estimate. These corrections are also sent to the server. Use the timing controls to adjust the whole song.
+- Use the repeat button to practice the current line and the speed button to cycle through available playback speeds. Scrolling pauses automatic following. **Follow lyrics** resumes it immediately.
+- Select a language to translate the lyrics. The Share menu can copy a timed link, copy lyrics or download a Word file with the visible translation.
 
-1. You paste a YouTube URL (or search by song name)
-2. The app fetches synced lyrics from the best available source
-3. Your browser plays the video and highlights the current lyric line in sync
-4. Translate lyrics to any language on demand (free, no API key needed)
+| Key | Action |
+| --- | --- |
+| `/` | Focus search outside the player |
+| `?` | Show shortcuts |
+| Space | Play or pause |
+| Arrow keys | Previous or next line |
+| R | Repeat current line |
+| C / T | Guitar chords / whistle tabs |
+| F / Z / M | Fullscreen / Zen / mute |
 
-No Whisper, no heavy ML — just smart use of existing data sources.
+## Lyrics and instruments
 
-**Keyboard, while a song plays:** `Space` play/pause · `↑ ↓ ← →` previous/next line · `f` fullscreen (video and lyrics together) · `z` Zen mode · `m` mute. Click any line to jump the song there. `/` focuses the search box.
+The server checks LRClib, the video description and captions, then plain text sources
+including Genius and lyrics.ovh. Timing can come from LRC line or word tags, captions,
+or an optional helper that listens to the recording. The helper also estimates chords
+and whistle notes. Already processed instrument files are bundled with the repository.
+See `tools/helper.py` for the optional helper setup.
 
----
-
-## How lyrics are sourced
-
-The app tries sources in order, falling back gracefully:
-
-```
-LRClib.net (community-synced lyrics database)
-    ↓  not found, or it is a different song with the same name?
-The video's own description (uploaders often paste the lyrics there)
-  + the video's caption track for timing → the uploader's words, in sync
-    ↓  no lyrics in the description?
-YouTube captions alone (word-level timestamps)
-    ↓  no captions?
-Plain text: LRClib → Genius → lyrics.ovh
-    ↓  nothing?
-"No lyrics found" — honest about it
-```
-
-Self-published songs are in no lyrics database, but their lyrics are usually right
-under the video. `ytmeta.py` pulls them out of the description (a "Lyrics:" heading, or
-a long run of verse-shaped lines) and lines them up with the auto-caption timing, which
-gives accurate words *and* word-level highlighting.
-
----
-
-## Search that doesn't waste your time
-
-Results appear as soon as YouTube answers; each card then gets a badge — synced lyrics,
-lyrics, or unknown — as the lyrics check for it comes back.
-
----
+Successful searches are cached for five minutes and positive lyric checks for ten
+minutes. The player requests the YouTube iframe API when a song opens. Embedded
+playback, the available speeds and seeking depend on YouTube and the recording.
 
 ## Tech stack
 
@@ -59,7 +44,7 @@ lyrics, or unknown — as the lyrics check for it comes back.
 | Video description + captions | YouTube Data API v3 / watch page, yt-dlp |
 | Synced lyrics fallback | LRClib API |
 | Song credits | MusicBrainz API |
-| Translation | Google Translate (free endpoint; the browser takes over when the server is rate-limited) |
+| Translation | Google Translate with a browser fallback when the server is rate-limited |
 | Frontend player | YouTube IFrame API + vanilla JS |
 | Deployment | Docker + Gunicorn |
 
@@ -89,14 +74,30 @@ Optional environment variables:
 
 ---
 
+## Tests
+
+From the project root, run the server tests with `python3 -m unittest discover -s tests`.
+The browser suite uses the local Flask template, simulated player and network responses.
+It checks the main flows at 1280, 390 and 320 pixels. It needs Playwright and Chrome or Chromium.
+
+```bash
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/browser_smoke.py
+```
+
 ## Project structure
 
 ```
 app.py          — Flask routes, job tracking
-transcriber.py  — lyrics pipeline (captions → LRClib → cache) + translation
+transcriber.py  — search, lyrics pipeline, cache and translation
+ytmeta.py       — video metadata and lyric alignment
+helperq.py      — optional helper queue
 templates/
   index.html    — player UI, search, real-time sync, translation
-static/         — cached lyrics JSON per song
+  icons.html    — inline SVG icons
+assets/         — library.js, practice.js, letras.css, artwork and fonts
+static/         — local song cache, excluded from public static routes
 Dockerfile
 ```
 
@@ -105,3 +106,5 @@ Dockerfile
 ## License
 
 GPL-3.0 © 2026 Ori Mosenzon
+
+Rubik is distributed under the SIL Open Font License. See [rubik-OFL.txt](assets/rubik-OFL.txt). The vinyl illustration and featured song artwork are original AI-generated illustrations.
