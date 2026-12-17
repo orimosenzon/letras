@@ -7,6 +7,8 @@ Play a YouTube song with lyrics, translations, guitar chords and tin whistle tab
 ## Listening and practice
 
 - Search by artist or song, paste a single YouTube video link, or play one of the 12 featured songs. Links from YouTube Music, Shorts, mobile and youtu.be work, including timestamps such as `?t=1m10s`.
+- Switch between **YouTube**, **Spotify** and **Apple Music** below the search box. Selecting another source repeats the current search. Open a track in its service or use **Find lyrics** to choose a YouTube version for playback in Letras.
+- Apple Music results use the [Apple Search API](https://performance-partners.apple.com/search-api) for Israel. Spotify links come from [ListenBrainz](https://labs.api.listenbrainz.org/spotify-id-from-metadata), which matches titles, artists and albums from Apple or MusicBrainz to Spotify track IDs. Coverage varies by recording. **Search all of Spotify** opens the full search on Spotify, even if matching is unavailable.
 - Choose **With lyrics** or **Synced** to filter the results already loaded. Use **Check more versions** for another page. An unconfirmed result may still have lyrics in the video description or captions. Related results show the alternate query.
 - Select a heart to save a favorite. Favorites, the last 30 opened songs with a known title, lyric size, instrument preferences and per-song offsets stay in this browser. Clear recent songs from History.
 - Click a timed line to seek. When timing is estimated, tap the line being sung to correct the estimate. These corrections are also sent to the server. Use the timing controls to adjust the whole song.
@@ -41,6 +43,7 @@ playback, the available speeds and seeking depend on YouTube and the recording.
 |---|---|
 | Backend | Python + Flask |
 | YouTube search | YouTube Data API v3 (with `YOUTUBE_API_KEY`), yt-dlp as fallback |
+| Music catalogs | Apple Search API and ListenBrainz Labs, no additional credentials |
 | Video description + captions | YouTube Data API v3 / watch page, yt-dlp |
 | Synced lyrics fallback | LRClib API |
 | Song credits | MusicBrainz API |

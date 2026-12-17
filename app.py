@@ -29,6 +29,7 @@ import helperq
 from transcriber import process_url, url_id, youtube_id, STATIC_DIR, search_songs, translate_segments, fetch_wikipedia_summary, _google_translate, _check_lrclib
 from transcriber import read_song, write_song, video_url, VIDEO_ID as _ID
 from docx_export import build_docx, safe_filename
+from catalog import search_catalog
 
 app = Flask(__name__, static_folder=None)  # static/ is the private song cache
 
@@ -183,6 +184,9 @@ def api_suggest():
 @app.route("/api/search")
 def api_search():
     q = " ".join(request.args.get("q", "").split())
+    source = request.args.get("source", "youtube")
+    if source not in ("youtube", "spotify", "apple"):
+        return jsonify({"error": "Unknown search source."}), 400
     if not q:
         return jsonify({"results": [], "next": None})
     offset = request.args.get("offset", type=int)
@@ -190,7 +194,12 @@ def api_search():
         return jsonify({"results": [], "next": None})
     if len(q) > 300:
         return jsonify({"error": "Try a shorter search."}), 400
-    result = search_songs(q, offset)
+    if source == "youtube":
+        result = search_songs(q, offset)
+    elif offset:
+        return jsonify({"results": [], "next": None})
+    else:
+        result = search_catalog(q, source)
     return jsonify(result), 503 if result.get("error") else 200
 
 

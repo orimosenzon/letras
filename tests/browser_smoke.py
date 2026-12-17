@@ -14,6 +14,8 @@ VIDEO = "yKNxeF4KMsY"
 SONG = {"title": "שיר בדיקה", "url": f"https://www.youtube.com/watch?v={VIDEO}",
         "thumbnail": "/assets/vinyl.webp", "duration": 152, "lrc_status": "pending"}
 LINES = [{"text": f"שורה {i}", "start": 4 * i} for i in range(32)]
+CATALOG_URLS = {"apple": "https://music.apple.com/il/song/1571283704",
+                "spotify": "https://open.spotify.com/track/1ypKRIPxUO01d6dQ6v6KrG"}
 # Local clock for testing app controls without playing any actual media.
 PLAYER = """
 window.YT = {Player: class {
@@ -59,6 +61,10 @@ def serve(route):
             return route.fulfill(status=503, json={"error": "Offline"})
         if query['q'] == ['empty']:
             return route.fulfill(json={"results": []})
+        if 'source' in query:
+            track = dict(title="עוף גוזל", artist="Arik Einstein", album="Album <b>1</b>",
+                         duration=262, url=CATALOG_URLS[query['source'][0]])
+            return route.fulfill(json={"results": [track], "next": None})
         other = dict(SONG, url="https://youtu.be/Ab_c01-ef12", lrc_status="plain")
         return route.fulfill(json={"results": [SONG, other], "next": None, "query": "בדיקה"})
     if path == '/api/lrc_check':
@@ -75,6 +81,42 @@ def serve(route):
     raise AssertionError(path)
 
 
+def check_catalog(page):
+    search = page.locator("#searchInput")
+    track = page.locator(".catalog-track")
+    page.click('[data-source=spotify]')
+    search.fill('עוף & גוזל')
+    search.press('Enter')
+    expect(track).to_have_attribute("href", CATALOG_URLS["spotify"])
+    expect(track).to_contain_text("Album <b>1</b>")
+    expect(page.locator("#filters")).to_be_hidden()
+    assert "%26" in page.locator("#catalog-link").get_attribute("href")
+    assert page.evaluate('document.body.scrollWidth <= innerWidth')
+    page.click('[data-source=apple]')
+    expect(track).to_have_attribute("href", CATALOG_URLS["apple"])
+    expect(search).to_have_value("עוף & גוזל")
+    page.reload()
+    expect(track).to_have_attribute("href", CATALOG_URLS["apple"])
+    page.go_back()
+    expect(track).to_have_attribute("href", CATALOG_URLS["spotify"])
+    page.click(".catalog-lyrics")
+    expect(search).to_have_value("Arik Einstein עוף גוזל")
+    expect(page.locator("#filters")).to_be_visible()
+    expect(page.locator("#catalog-link")).to_be_hidden()
+    expect(track).to_have_count(0)
+    page.go_back()
+    expect(track).to_have_attribute("href", CATALOG_URLS["spotify"])
+    for term, message in [("empty", "No matches"), ("error", "Offline")]:
+        search.fill(term)
+        search.press('Enter')
+        expect(page.locator('#search-status')).to_contain_text(message)
+        expect(page.locator("#catalog-link")).to_be_visible()
+        expect(track).to_have_count(0)
+    expect(page.locator("#retry-search")).to_be_visible()
+    page.click("#brand")
+    expect(page.locator('[data-source=youtube]')).to_have_attribute("aria-pressed", "true")
+
+
 def check(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 800}, reduced_motion="reduce")
     errors = []
@@ -82,6 +124,7 @@ def check(browser, width):
     page.route("**/*", serve)
     page.set_default_timeout(3500)
     page.goto(ORIGIN)
+    check_catalog(page)
     expect(page.locator("#pick-list .record")).to_have_count(12)
     page.click("#next-picks")
     expect(page.locator("#prev-picks")).to_be_enabled()

@@ -944,6 +944,11 @@
       <button id="searchBtn" class="btn" onclick="doSearch()" aria-label="Search"><span>Search</span>{{ icon('right') }}</button>
       <div id="suggest-list" role="listbox" aria-label="Suggestions"></div>
     </div>
+    <div id="search-sources" role="group" aria-label="Search in">
+      <button data-source="youtube" aria-pressed="true">{{ icon('youtube') }}YouTube</button>
+      <button data-source="spotify" aria-pressed="false">{{ icon('spotify') }}Spotify</button>
+      <button data-source="apple" aria-pressed="false">{{ icon('apple') }}Apple Music</button>
+    </div>
     <div id="search-status" role="status"></div>
     <div id="search-status-hint"></div>
     <div id="search-progress-wrap"><div id="search-progress-bar"></div></div>
@@ -972,6 +977,7 @@
   <main id="screen-results" class="screen hidden">
     <div class="result-heading">
       <h2 id="results-head" aria-live="polite"></h2>
+      <a id="catalog-link" class="hidden" target="_blank" rel="noopener noreferrer"><span></span>{{ icon('external') }}</a>
       <div id="filters" class="hidden" role="group" aria-label="Filter results by lyrics">
         <button data-match="all" aria-pressed="true">All</button>
         <button data-match="lyrics" aria-pressed="false">With lyrics <span></span></button>
@@ -979,6 +985,8 @@
       </div>
     </div>
     <div id="related" class="hidden"></div>
+    <p id="catalog-note"></p>
+    <ol id="catalog-results"></ol>
     <div id="results-grid"></div>
     <p id="filter-status" role="status"></p>
     <button id="filter-more" class="ghost-btn hidden" onclick="loadMoreResults()">Check more versions</button>
@@ -1130,6 +1138,7 @@
   </div>
 
   <script src="/assets/library.js"></script>
+  <script src="/assets/catalog.js"></script>
   <script src="/assets/practice.js"></script>
   <script>
     let ytScript, ytTimeout;
@@ -1802,6 +1811,7 @@
 
     function showSearch(view) {
       leavePlayer();
+      setSource('youtube');
       libraryView = ['history','favorites'].includes(view) ? view : 'discover';
       document.body.dataset.view = libraryView;
       $('searchInput').value = '';
@@ -1855,7 +1865,8 @@
         if (isZen() !== (params.get('zen') === '1')) toggleZen();
       } else if (q) {
         document.getElementById('searchInput').value = q;
-        if (q === originalQuery && lastResults.length) showResults();
+        setSource(params.get('source'));
+        if (searchSource === 'youtube' && q === originalQuery && lastResults.length) showResults();
         else doSearch(false);
       } else {
         showSearch(params.get('library'));
@@ -1899,9 +1910,9 @@
       if (isMobile()) input.blur();     // let the keyboard get out of the way of the results
 
       const gen = _queryGen;
-      if (push !== false && new URLSearchParams(location.search).get('q') !== q) {
-        pushNav('/?q=' + encodeURIComponent(q));
-      }
+      const source = searchSource;
+      const query = '?q=' + encodeURIComponent(q) + (source === 'youtube' ? '' : '&source=' + source);
+      if (push !== false && location.pathname + location.search !== '/' + query) pushNav('/' + query);
       lastQuery = originalQuery = q;
       lastResults = [];
       ++_searchGen;
@@ -1912,16 +1923,20 @@
       // The results screen appears at once, with placeholder cards where the songs will land
       showResults();
       const grid = document.getElementById('results-grid');
-      grid.innerHTML = Array(8).fill(SKELETON_CARD).join('');
+      grid.innerHTML = source === 'youtube' ? Array(8).fill(SKELETON_CARD).join('') : '';
       nextOffset = null; loadingMore = false;
       setResultsEnd('');
-      document.getElementById('results-head').textContent = '';
+      prepareCatalog(source, q);
       setProgress('indeterminate');
       const slow = setTimeout(() => { if (gen === _queryGen) setStatus('Still searching — the server may be waking up…'); }, 6000);
 
       try {
-        const data = await fetchJson('/api/search?q=' + encodeURIComponent(q), searchController.signal);
+        const data = await fetchJson('/api/search' + query, searchController.signal);
         if (gen !== _queryGen) return;
+        if (source !== 'youtube') {
+          renderCatalog(source, data.results);
+          return;
+        }
         if (data.query) lastQuery = data.query;     // the server had to rephrase; more pages follow suit
         if (!data.results || data.results.length === 0) {
           grid.innerHTML = '';
@@ -1944,6 +1959,7 @@
       } catch (e) {
         if (gen !== _queryGen) return;
         grid.innerHTML = '';
+        $('catalog-results').replaceChildren();
         $('retry-search').classList.remove('hidden');
         setStatus(e.message, true);
       } finally {
@@ -2555,6 +2571,7 @@
 
     // From a song with no lyrics: back to the list of versions, searching for it if needed
     function otherVersions() {
+      setSource('youtube');
       if (lastResults.some(r => ytVideoId(r.url) === currentVideoId) && history.state?.from === "results") {
         if (navDepth > 0) { history.back(); return; }
         pushNav('/?q=' + encodeURIComponent(lastQuery));
@@ -2991,7 +3008,7 @@
       var q = this.value.trim();
       suggestOrigQuery = q;
       clearTimeout(suggestTimer);
-      if (!q || parseLink(q)) { closeSuggest(); return; }
+      if (searchSource !== 'youtube' || !q || parseLink(q)) { closeSuggest(); return; }
       suggestTimer = setTimeout(async function() {
         try {
           var asked = suggestOrigQuery;
